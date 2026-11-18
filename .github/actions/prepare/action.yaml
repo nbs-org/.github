@@ -1,0 +1,33 @@
+name: Prepare VM for build (used only in act or on github runners)
+description: Install required packages
+runs:
+  using: composite
+  steps:
+    - name: install build dependencies
+      shell: bash
+      run: |
+        if [ "$(id -u)" -eq 0 ]; then
+            apt-get update
+            apt-get -o Dpkg::Lock::Timeout=600 install -y --no-install-recommends git wget gnupg lsb-release curl xz-utils \
+                tzdata python3-dev python3-pip antlr3 libidn11-dev file distcc strace qemu-kvm \
+                qemu-utils dpkg-dev atop pigz pbzip2 xz-utils pixz gdb unzip
+            apt-get -o Dpkg::Lock::Timeout=600 remove -y unattended-upgrades
+            # shellcheck disable=SC2102
+            pip3 install pytest pytest-timeout pytest-xdist setproctitle grpcio grpcio-tools \
+                 PyHamcrest tornado xmltodict pyarrow boto3 psutil PyGithub==2.5.0 pyinstaller \
+                 cryptography protobuf packaging six pyyaml rapidgzip pyOpenSSL nebius typing-extensions==4.10.0
+        fi
+        command -v git
+        command -v curl
+        command -v python3
+        command -v pip3
+        command -v qemu-img
+        command -v file
+    - name: add user github to kvm group if exists
+      shell: bash
+      run: |
+        if [ "$(id -u)" -eq 0 ] && id -u github > /dev/null 2>&1; then
+            usermod -a -G kvm github
+        fi
+        id github || true
+        grep kvm /etc/group || true

@@ -1,0 +1,43 @@
+name: Nightly build (msan)
+run-name: |
+  ${{ github.event_name == 'workflow_dispatch'
+      && (
+            inputs.comment != ''
+            && format('Nightly build (msan) (manual) (comment: {0})', inputs.comment)
+            || 'Nightly build (msan) (manual)'
+          )
+      || 'Nightly build (msan) (schedule)'
+    }}
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      comment:
+        description: 'Comment'
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  build:
+    name: Build/test x86_64 using YA (release-msan) (dispatch)
+    uses: ./.github/workflows/build_and_test_proxy.yaml
+    secrets: inherit
+    with:
+      mode: ${{ vars.NEBIUS_SCHEDULING_TYPE }}
+      allow_split_workload: false
+      vm_preset: ${{ vars.POOLED_HEAVY_VM_PRESET_NIGHTLY }}
+      build_target: 'cloud/blockstore/apps/,cloud/filestore/apps/,cloud/storage/,cloud/fastshard/'
+      test_target: 'cloud/blockstore/,cloud/filestore/,cloud/storage/,cloud/fastshard/'
+      test_type: "unittest,clang_tidy,gtest,py3test,py2test,pytest"
+      test_size: small,medium,large
+      build_preset: release-msan
+      cache_update_build: true
+      cache_update_tests: true
+      sleep_after_tests: 1
+      number_of_retries: 1

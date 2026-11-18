@@ -1,0 +1,61 @@
+name: Nightly rebuild of all index files
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
+
+jobs:
+  index:
+    name: Rebuild index files
+    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    steps:
+    - name: Checkout PR
+      uses: actions/checkout@v7
+      with:
+        submodules: false
+        sparse-checkout: '.github'
+        clean: true
+    - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
+      if: ${{ always() }}
+      run: git config core.sparseCheckout false
+      continue-on-error: true
+    - name: Prepare AWS CLI
+      uses: ./.github/actions/s3cmd
+      with:
+        s3_bucket: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
+        s3_endpoint: ${{ vars.POOLED_HEAVY_AWS_ENDPOINT }}
+        s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
+        s3_key_id: ${{ secrets.POOLED_HEAVY_AWS_KEY_ID }}
+        s3_key_secret: ${{ secrets.POOLED_HEAVY_AWS_SECRET_KEY }}
+        folder_prefix: nebius-
+        build_preset: "release"
+    - name: Create indices for main repo
+      if: ${{ github.repository == 'ydb-platform/nbs'}}
+      shell: bash
+      run: |
+        set -x
+        echo "::group::generate-listing"
+        python3 .github/scripts/index.py s3://${S3_BUCKET}/${GITHUB_REPOSITORY}/ --generate-indexes --remove-expired --apply
+        echo "::endgroup::"
+      env:
+        S3_BUCKET: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
+    - name: Create indices for non-main repo
+      if: ${{ github.repository != 'ydb-platform/nbs'}}
+      shell: bash
+      run: |
+        set -x
+        echo "::group::generate-listing"
+        python3 .github/scripts/index.py s3://${S3_BUCKET}/${GITHUB_REPOSITORY}/ --ttl default=7d --ttl ya_archive=1d --generate-indexes --remove-expired --apply
+        echo "::endgroup::"
+      env:
+        S3_BUCKET: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
