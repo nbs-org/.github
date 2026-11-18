@@ -1,4 +1,4 @@
 self-hosted-runner:
   labels:
-    - runner_light
-    - runner_heavy
+    - light-x86_64-22.04
+    - heavy-x86_64-22.04

@@ -307,9 +307,11 @@ class TestSummary:
         build_failed_count: int = 0,
     ) -> list[str]:
         github_srv = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-        repo = os.environ.get("GITHUB_REPOSITORY", "ydb-platform/nbs")
-
-        footnote_url = f"{github_srv}/{repo}/tree/main/.github/config"
+        repo = os.environ.get("NBS_SOURCE_REPOSITORY") or os.environ.get(
+            "GITHUB_REPOSITORY", "ydb-platform/nbs"
+        )
+        source_ref = os.environ.get("NBS_SOURCE_SHA") or "main"
+        footnote_url = f"{github_srv}/{repo}/tree/{source_ref}/.github/config"
 
         footnote = (
             "[^1]"

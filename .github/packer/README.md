@@ -1,3 +1,9 @@
+The image recipe is retained from NBS as preparation tooling. This repository
+has no Packer workflow or workflow-owned runner provisioning. Build images with
+a separate deployment identity, then configure their IDs in `nebius-scaleset`.
+The controller installs and starts the JIT service and owns VM/key retirement.
+Never supply the image-builder identity to CI jobs.
+
 1. Install packer https://developer.hashicorp.com/packer/tutorials/docker-get-started/get-started-install-cli
 2. Obtain token:
 ```

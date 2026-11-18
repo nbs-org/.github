@@ -177,6 +177,16 @@ def test_gen_summary_counts_renders_plain_number_table(
     assert "[1](None#PASS)" not in markdown
 
 
+def test_mute_rules_link_to_the_tested_source_revision(monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_REPOSITORY", "nbs-org/.github")
+    monkeypatch.setenv("NBS_SOURCE_REPOSITORY", "example/nbs")
+    monkeypatch.setenv("NBS_SOURCE_SHA", "a" * 40)
+    summary = gs.TestSummary()
+    rendered = "\n".join(summary.render(add_footnote=True))
+    assert f"https://github.com/example/nbs/tree/{'a' * 40}/.github/config" in rendered
+    assert "nbs-org/.github/tree" not in rendered
+
+
 def test_write_summary_writes_markdown_table_and_footnote(tmp_path: Path) -> None:
     line = gs.TestSummaryLine("Tests")
     line.add(gs.TestResult("cls", "ok", gs.TestStatus.PASS, {}, 1.2, False))

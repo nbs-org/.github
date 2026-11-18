@@ -45,7 +45,7 @@ jobs:
           github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
         )
       }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
       result: ${{ steps.allow-local.outputs.result || steps.check-ownership-membership.outputs.result }}
     steps:
@@ -122,7 +122,7 @@ jobs:
     needs:
       - check-running-allowed
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
 
     steps:
       - name: checkout

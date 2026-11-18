@@ -1,0 +1,10 @@
+name: Correlate runner traces
+description: Create a workflow trace context linked to this runner's provisioning attempt.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if command -v scaleset-trace > /dev/null 2>&1; then
+            timeout 5 scaleset-trace context workflow.job || true
+        fi

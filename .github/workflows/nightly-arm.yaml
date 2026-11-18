@@ -35,10 +35,7 @@ jobs:
     uses: ./.github/workflows/build_and_test_proxy.yaml
     secrets: inherit
     with:
-      mode: hybrid
       allow_split_workload: false
-      vm_preset: ${{ vars.POOLED_HEAVY_VM_PRESET_NIGHTLY }}
-      vm_name_suffix: "-arm-grace"
       build_target: ${{ inputs.build_target }}
       test_target: "cloud/blockstore/,cloud/filestore/,cloud/disk_manager/,cloud/tasks/,cloud/storage/,cloud/fastshard/"
       test_type: "unittest,clang_tidy,gtest,py3test,py2test,pytest,flake8,black,py2_flake8,go_test,gofmt,govet"
@@ -58,10 +55,7 @@ jobs:
     uses: ./.github/workflows/build_and_test_proxy.yaml
     secrets: inherit
     with:
-      mode: hybrid
       allow_split_workload: false
-      vm_preset: ${{ vars.POOLED_HEAVY_VM_PRESET_NIGHTLY }}
-      vm_name_suffix: "-arm-grace"
       build_target: "cloud/blockstore/apps/,cloud/filestore/apps/,cloud/disk_manager/,cloud/tasks/,cloud/storage/,cloud/fastshard/"
       test_target: "cloud/blockstore/,cloud/filestore/,cloud/disk_manager/,cloud/tasks/,cloud/storage/,cloud/fastshard/"
       test_type: "unittest,clang_tidy,gtest,py3test,py2test,pytest,flake8,black,py2_flake8,go_test,gofmt,govet"

@@ -1,3 +1,9 @@
+These workflows run in the independent CI repository. NBS source and workflow
+code are checked out at separate revisions; see the [setup guide](../../README.md)
+for source selection, scale-set provisioning, storage permissions and migration
+from the old runner workflows. PR checks here test changes to CI against the
+configured NBS source; they do not subscribe to PR events in the NBS repository.
+
 For validating syntax use action-validator
 
 ```bash
@@ -98,7 +104,7 @@ cat <<EOF > /tmp/act-pr-event.json
   }
 }
 EOF
-act pull_request --bind   -W .github/workflows/pr-github-actions.yaml   -j python   -e /tmp/act-pr-event.json   -P self-hosted=ghcr.io/catthehacker/ubuntu:act-latest   -P runner_light=ghcr.io/catthehacker/ubuntu:act-latest
+act pull_request --bind   -W .github/workflows/pr-github-actions.yaml   -j python   -e /tmp/act-pr-event.json   -P heavy-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest   -P light-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest
 ```
 
 
@@ -132,8 +138,8 @@ act pull_request --bind \
   -W .github/workflows/pr-github-actions.yaml \
   -j check-running-allowed \
   -e /tmp/act-pr-event.json \
-  -P self-hosted=ghcr.io/catthehacker/ubuntu:act-latest \
-  -P runner_light=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P heavy-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P light-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
   --pull=false
 ```
 
@@ -173,8 +179,8 @@ act pull_request --bind \
   -W .github/workflows/pr-github-actions.yaml \
   -j check-running-allowed \
   -e /tmp/act-pr-event-large-tests.json \
-  -P self-hosted=ghcr.io/catthehacker/ubuntu:act-latest \
-  -P runner_light=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P heavy-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P light-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
   --var LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS='["large-tests"]' \
   --pull=false
 ```
@@ -214,8 +220,8 @@ act pull_request --bind \
   -W .github/workflows/pr-github-actions.yaml \
   -j check-running-allowed \
   -e /tmp/act-pr-event-doc-label.json \
-  -P self-hosted=ghcr.io/catthehacker/ubuntu:act-latest \
-  -P runner_light=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P heavy-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
+  -P light-x86_64-22.04=ghcr.io/catthehacker/ubuntu:act-latest \
   --var LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS='["large-tests"]' \
   --pull=false
 ```

@@ -3,8 +3,9 @@ description: "Decide which build/test workflows to run and compute CSV targets &
 
 inputs:
   scheduling_type:
-    description: "Scheduling type: on_demand, pooled, hybrid"
-    required: true
+    description: "Use scaleset; legacy modes map to a single scale-set workload"
+    required: false
+    default: scaleset
 
 outputs:
   matrix_include:

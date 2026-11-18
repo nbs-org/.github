@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.temporary/
+.coverage
+htmlcov/
+test-results/
+*.egg-info/
+.DS_Store
+.env
+*.tfstate*
+*.tfplan
+*.db
+*.db-wal
+*.db-shm

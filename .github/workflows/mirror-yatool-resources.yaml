@@ -23,7 +23,7 @@ env:
 
 jobs:
   mirror:
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -33,11 +33,22 @@ jobs:
             .github/actions/s3cmd
             .github/actions/mirror_yatool_resources
             .github/scripts
-            build/mapping.conf.json
-            ya
           fetch-depth: 1
           clean: true
           ref: ${{ github.sha }}
+
+      - name: Checkout NBS resource metadata
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.NBS_REPOSITORY || 'ydb-platform/nbs' }}
+          ref: ${{ vars.NBS_REF || 'main' }}
+          token: ${{ secrets.NBS_READ_TOKEN || github.token }}
+          persist-credentials: false
+          path: nbs-source
+          sparse-checkout: |
+            build/mapping.conf.json
+            ya
+          sparse-checkout-cone-mode: false
 
       - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
         if: ${{ always() }}
@@ -51,8 +62,6 @@ jobs:
           s3_bucket: ${{ env.YATOOL_RESOURCES_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_LIGHT_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_LIGHT_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_LIGHT_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_LIGHT_AWS_SECRET_KEY }}
           folder_prefix: yatool-resources-
           build_preset: relwithdebinfo
           install: false
@@ -60,6 +69,7 @@ jobs:
       - name: Mirror resources and generate patch
         uses: ./.github/actions/mirror_yatool_resources
         with:
+          working_directory: nbs-source
           mapping: build/mapping.conf.json
           bootstrap_script: ya
           bucket: ${{ env.YATOOL_RESOURCES_BUCKET }}

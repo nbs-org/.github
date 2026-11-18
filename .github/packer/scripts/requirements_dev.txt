@@ -6,3 +6,4 @@ flake8-docstrings
 flake8-simplify
 flake8-unused-arguments
 flake8-quotes
+nebius==0.5.7

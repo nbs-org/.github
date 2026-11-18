@@ -1,10 +1,12 @@
 # GitHub Actions execution policies
 
-Repository policies for `ydb-platform/nbs`. Import from the repository root:
+Policies copied from `ydb-platform/nbs`. Actor IDs and team names are source
+repository examples: replace them with the intended `nbs-org` identities before
+importing. No policy is installed by these workflows. Import from the repository root:
 
 ```bash
 for policy in .github/policy/*.json; do
-  gh api --method POST repos/ydb-platform/nbs/actions/policies \
+  gh api --method POST repos/nbs-org/.github/actions/policies \
     -H 'X-GitHub-Api-Version: 2026-03-10' \
     --input "$policy" || exit 1
 done
@@ -19,11 +21,11 @@ restrictions are removed until active replacements are installed.
 
 ```bash
 policy_ids=$(gh api --paginate \
-  'repos/ydb-platform/nbs/actions/policies?has_parents=false&per_page=100' \
+  'repos/nbs-org/.github/actions/policies?has_parents=false&per_page=100' \
   -H 'X-GitHub-Api-Version: 2026-03-10' \
   --jq '.policies[].id') || exit 1
 for policy_id in $policy_ids; do
-  gh api --method DELETE "repos/ydb-platform/nbs/actions/policies/$policy_id" \
+  gh api --method DELETE "repos/nbs-org/.github/actions/policies/$policy_id" \
     -H 'X-GitHub-Api-Version: 2026-03-10' || exit 1
 done
 ```
@@ -63,10 +65,10 @@ export PYTHONPATH=.github
 python3 -m scripts.policy.validate
 
 # Simulate the last 24 hours (also the default window)
-python3 -m scripts.policy.simulate --repository ydb-platform/nbs --since=-24h
+python3 -m scripts.policy.simulate --repository nbs-org/.github --since=-24h
 
 # Compare local policies with GitHub
-python3 -m scripts.policy.check --repository ydb-platform/nbs
+python3 -m scripts.policy.check --repository nbs-org/.github
 ```
 
 `--since=-24h` is relative to `--until` (now by default); keep the `=` for negative values.

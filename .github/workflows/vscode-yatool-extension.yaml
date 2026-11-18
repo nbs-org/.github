@@ -17,7 +17,7 @@ env:
 
 jobs:
   package:
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
 
     steps:
       - name: checkout

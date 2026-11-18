@@ -3,7 +3,7 @@ name: Render completed workflow trace
 on:
   workflow_run:
     workflows:
-      - Build and test NBS on demand
+      - Build and test NBS
       - Check github workflow
       - Nightly build
       - Nightly build (ARM Grace)
@@ -26,7 +26,7 @@ concurrency:
 jobs:
   render:
     name: Render workflow trace
-    runs-on: [self-hosted, runner_light]
+    runs-on: heavy-x86_64-22.04
     timeout-minutes: 15
     env:
       GITHUB_TOKEN: ${{ github.token }}
@@ -51,8 +51,6 @@ jobs:
           s3_bucket: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_HEAVY_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_HEAVY_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_HEAVY_AWS_SECRET_KEY }}
           folder_prefix: workflow-trace-
           build_preset: relwithdebinfo
           install: false

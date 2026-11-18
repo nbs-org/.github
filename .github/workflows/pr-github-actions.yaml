@@ -14,14 +14,6 @@ on:
       - "labeled"
   workflow_dispatch:
     inputs:
-      allow_downgrade:
-        description: "Allow downgrade"
-        required: false
-        type: choice
-        default: "no"
-        options:
-          - "yes"
-          - "no"
       large_tests:
         description: "Launch large tests"
         required: false
@@ -57,8 +49,6 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: http.version
   GIT_CONFIG_VALUE_0: HTTP/1.1
-  allow_downgrade: ${{ vars.GLOBAL_ALLOW_DOWNGRADE == 'yes' || ((github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name,
-    'allow-downgrade')) || inputs.allow_downgrade == 'yes') }}
   large_tests: ${{ (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'large-tests'))  && 'true' || inputs.large_tests == 'yes' }}
 
 jobs:
@@ -83,10 +73,15 @@ jobs:
           github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
         )
       }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
-      result: ${{ steps.allow-local.outputs.result || steps.check-ownership-membership.outputs.result }}
+      result: ${{ steps.allow-manual.outputs.result || steps.allow-local.outputs.result || steps.check-ownership-membership.outputs.result }}
     steps:
+      - name: Allow authorized manual dispatch
+        if: github.event_name == 'workflow_dispatch'
+        id: allow-manual
+        run: echo "result=true" >> "$GITHUB_OUTPUT"
+
       - name: Allow local act run
         if: ${{ env.ACT == 'true' }}
         id: allow-local
@@ -106,7 +101,7 @@ jobs:
         continue-on-error: true
 
       - name: Check if running tests is allowed
-        if: ${{ env.ACT != 'true' }}
+        if: ${{ env.ACT != 'true' && github.event_name == 'pull_request' }}
         id: check-ownership-membership
         uses: actions/github-script@v9
         with:
@@ -128,7 +123,7 @@ jobs:
             });
 
       - name: cleanup-labels
-        if: ${{ env.ACT != 'true' }}
+        if: ${{ env.ACT != 'true' && github.event_name == 'pull_request' }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -156,9 +151,8 @@ jobs:
   set-env:
     needs:
       - check-running-allowed
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
-      allow_downgrade: ${{ env.allow_downgrade == 'false' && 'no' || 'yes' }}
       large_tests: ${{ env.large_tests == 'false' && 'no' || 'yes' }}
     # we don't need anything, but otherwise github will complain
     steps:
@@ -168,7 +162,7 @@ jobs:
   shell:
     needs: [set-env, check-running-allowed]
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
 
     steps:
       - name: checkout
@@ -193,8 +187,6 @@ jobs:
           s3_bucket: ${{ vars.POOLED_LIGHT_AWS_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_LIGHT_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_LIGHT_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_LIGHT_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_LIGHT_AWS_SECRET_KEY }}
           folder_prefix: nebius-
           build_preset: "relwithdebinfo"
           install: false
@@ -266,7 +258,7 @@ jobs:
   python:
     needs: [set-env, check-running-allowed]
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
 
     steps:
       - name: checkout
@@ -288,8 +280,6 @@ jobs:
           s3_bucket: ${{ vars.POOLED_LIGHT_AWS_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_LIGHT_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_LIGHT_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_LIGHT_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_LIGHT_AWS_SECRET_KEY }}
           folder_prefix: nebius-
           build_preset: "relwithdebinfo"
           install: false
@@ -463,7 +453,7 @@ jobs:
   javascript:
     needs: [set-env, check-running-allowed]
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -481,7 +471,7 @@ jobs:
   workflows:
     needs: [set-env, check-running-allowed]
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     steps:
       - name: checkout
         uses: actions/checkout@v7
@@ -508,8 +498,6 @@ jobs:
           s3_bucket: ${{ vars.POOLED_LIGHT_AWS_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_LIGHT_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_LIGHT_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_LIGHT_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_LIGHT_AWS_SECRET_KEY }}
           folder_prefix: nebius-
           build_preset: "relwithdebinfo"
           install: false
@@ -592,26 +580,11 @@ jobs:
           fi
           exit "$status"
 
-  packer:
-    needs: [check-running-allowed]
-    if: needs.check-running-allowed.outputs.result == 'true'
-    name: Packer build
-    uses: ./.github/workflows/packer.yaml
-    secrets: inherit
-    with:
-      image_id: ""
-      build_image: true
-      check_vm_creation: true
-      update_image_id: false
-      update_pooled_image_ids: false
-      update_runner_version: false
-      cleanup_built_image: true
-
   create-build-and-test-target-var:
     needs:
       - check-running-allowed
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
       matrix_include: ${{ steps.set-build-and-test-targets.outputs.matrix_include }}
       matrix_include_asan: ${{ steps.set-build-and-test-targets.outputs.matrix_include_asan }}
@@ -654,7 +627,7 @@ jobs:
         id: set-build-and-test-targets
         uses: ./.github/actions/nebius_calculate_pr_matrix
         with:
-          scheduling_type: ${{ vars.NEBIUS_SCHEDULING_TYPE || 'on_demand' }}
+          scheduling_type: scaleset
 
   build_and_test:
     needs: [check-running-allowed, create-build-and-test-target-var]
@@ -665,7 +638,6 @@ jobs:
     name: Build and test (${{ matrix.mode }}${{ matrix.vm_name_suffix }})
     uses: ./.github/workflows/build_and_test_proxy.yaml
     with:
-      mode: ${{ matrix.mode }}
       allow_split_workload: ${{ !contains(toJSON(matrix), '"allow_split_workload"') || matrix.allow_split_workload }}
       build_target: ${{ matrix.build_target }}
       test_target: ${{ matrix.test_target }}
@@ -675,7 +647,6 @@ jobs:
       target_platform: ${{ matrix.target_platform }}
       test_size: ${{ contains(github.event.pull_request.labels.*.name, 'large-tests') && 'small,medium,large' || 'small' }}
       test_type: ${{ matrix.test_type }}
-      vm_name_suffix: ${{ matrix.vm_name_suffix }}
       number_of_retries: ${{ matrix.number_of_retries }}
       cache_update_build: false
       cache_update_tests: false
@@ -698,7 +669,8 @@ jobs:
           contains(github.event.pull_request.labels.*.name, 'nightly-all')
         )
       }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    # Polling must not occupy a heavy slot needed by the builds it awaits.
+    runs-on: light-x86_64-22.04
     timeout-minutes: 540
     steps:
       - name: checkout workflow scripts
@@ -719,8 +691,6 @@ jobs:
           s3_bucket: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
           s3_endpoint: ${{ vars.POOLED_HEAVY_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
-          s3_key_id: ${{ secrets.POOLED_HEAVY_AWS_KEY_ID }}
-          s3_key_secret: ${{ secrets.POOLED_HEAVY_AWS_SECRET_KEY }}
           folder_prefix: nebius-
           build_preset: relwithdebinfo
       - name: Dispatch and collect nightly builds
@@ -737,7 +707,7 @@ jobs:
   finalize-build-and-test-comments:
     needs: [check-running-allowed, create-build-and-test-target-var, build_and_test]
     if: ${{ always() && needs.check-running-allowed.outputs.result == 'true' && needs.create-build-and-test-target-var.outputs.matrix_include != '' }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     steps:
       - name: checkout
         uses: actions/checkout@v7

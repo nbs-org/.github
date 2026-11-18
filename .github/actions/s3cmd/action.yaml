@@ -1,12 +1,6 @@
 name: configure aws cli
 description: configure aws cli and s3 environment
 inputs:
-  s3_key_id:
-    required: true
-    description: "s3 key id"
-  s3_key_secret:
-    required: true
-    description: "s3 key secret"
   s3_bucket:
     required: true
     description: "s3 bucket"
@@ -19,7 +13,7 @@ inputs:
   s3_region:
     required: false
     description: "s3 region"
-    default: "eu-north2"
+    default: ""
   folder_prefix:
     required: true
     description: "folder prefix"
@@ -32,68 +26,32 @@ inputs:
     description: "ya make target platform used to classify cross-compiled output"
   install:
     required: false
-    default: "true"
-    description: "install awscli"
+    default: "false"
+    description: "verify preinstalled awscli (kept for caller compatibility)"
 
 runs:
   using: composite
   steps:
-    - name: install awscli
-      if: inputs.install == 'true'
-      shell: bash
+    - name: Verify image-provided AWS CLI and provisioned credentials
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        S3_ENDPOINT: ${{ inputs.s3_endpoint }}
+        S3_REGION: ${{ inputs.s3_region }}
       run: |
-        if ! command -v aws > /dev/null; then
-            if [ "$(id -u)" -ne 0 ]; then
-                echo "aws CLI is not installed. Non-root runners must have it preinstalled in the image."
-                exit 1
-            fi
-            [ ! -f updated ] && apt-get -o Dpkg::Lock::Timeout=600 update
-            apt-get -o Dpkg::Lock::Timeout=600 install -y --no-install-recommends curl unzip
-            curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-            unzip awscliv2.zip
-            ./aws/install
-        fi
-        aws --version
+        command -v aws > /dev/null
+        python3 .github/scripts/configure_s3.py
     - name: configure awscli
-      shell: bash --noprofile --norc -eo pipefail -x {0}
+      shell: bash --noprofile --norc -euo pipefail {0}
       env:
         S3_ENDPOINT: ${{ inputs.s3_endpoint }}
         S3_BUCKET: ${{ inputs.s3_bucket }}
         S3_WEBSITE_SUFFIX: ${{ inputs.s3_website_suffix }}
         S3_FOLDER_PREFIX: ${{ inputs.folder_prefix }}
-        S3_KEY_ID: ${{ inputs.s3_key_id }}
-        S3_SECRET_ACCESS_KEY: ${{ inputs.s3_key_secret }}
         S3_REGION: ${{ inputs.s3_region }}
         BUILD_PRESET: ${{ inputs.build_preset }}
         TARGET_PLATFORM: ${{ inputs.target_platform }}
       run: |
-        CURRENT_HOME=${HOME:-}
-        if [ -z "$CURRENT_HOME" ]; then
-            CURRENT_USER=$(id -un)
-            CURRENT_HOME=$(getent passwd "$CURRENT_USER" | cut -d: -f6)
-        fi
-        if [ -z "$CURRENT_HOME" ]; then
-            echo "Could not resolve home directory"
-            exit 1
-        fi
-
         export GITHUB_WORKFLOW_NO_SPACES=${GITHUB_WORKFLOW// /-}
-
-        mkdir -p "$CURRENT_HOME/.aws/"
-        cat > "$CURRENT_HOME/.aws/credentials" << EOF
-        [default]
-        aws_access_key_id = ${S3_KEY_ID}
-        aws_secret_access_key = ${S3_SECRET_ACCESS_KEY}
-        EOF
-        cat > "$CURRENT_HOME/.aws/config" << EOF
-        [default]
-        region = ${S3_REGION}
-        endpoint_url=$S3_ENDPOINT
-        s3 =
-          max_concurrent_requests = 32
-          multipart_chunksize = 32MB
-          max_queue_size = 10240
-        EOF
 
         folder="${{ runner.arch == 'X64' && 'x86-64' || runner.arch == 'ARM64' && 'arm64' || 'unknown' }}"
         case "$TARGET_PLATFORM" in
@@ -141,6 +99,3 @@ runs:
             echo "S3_REPORTS_WEBSITE_PREFIX=https://${S3_BUCKET}.${S3_WEBSITE_SUFFIX}/${reports_path}"
             echo "S3_WEBSITE_SUFFIX=${S3_WEBSITE_SUFFIX}"
         } >> "$GITHUB_ENV"
-    - name: test awscli
-      shell: bash
-      run: aws s3 ls

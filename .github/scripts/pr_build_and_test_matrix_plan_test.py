@@ -105,30 +105,30 @@ def test_compute_targets_sanitizer_targets_only_include_san_components():
         assert test_san[san] == ""
 
 
-def test_decide_modes_default_regular_goes_on_demand():
-    # scheduling_type empty, no pooled/hybrid labels -> on_demand
+def test_decide_modes_default_uses_scalesets():
+    # Empty scheduling configuration must still produce a runnable workload.
     inp = mk_inputs()
     modes = decide_modes(inp)
-    assert modes == ["on_demand"]
+    assert modes == ["scaleset"]
 
 
-def test_decide_modes_pooled_label_disables_on_demand():
-    # scheduling_type regular + pooled label -> pooled only
+def test_decide_modes_legacy_labels_use_scalesets():
+    # Legacy labels cannot switch infrastructure owners.
     inp = mk_inputs(scheduling_type="regular", pooled_label=True)
     modes = decide_modes(inp)
-    assert modes == ["pooled"]
+    assert modes == ["scaleset"]
 
 
 def test_decide_modes_explicit_pooled_type():
     inp = mk_inputs(scheduling_type="pooled")
     modes = decide_modes(inp)
-    assert modes == ["pooled"]
+    assert modes == ["scaleset"]
 
 
 def test_decide_modes_explicit_hybrid_type():
     inp = mk_inputs(scheduling_type="hybrid")
     modes = decide_modes(inp)
-    assert modes == ["hybrid"]
+    assert modes == ["scaleset"]
 
 
 def test_build_matrix_single_mode_no_sanitizers():
@@ -140,11 +140,11 @@ def test_build_matrix_single_mode_no_sanitizers():
     )
     matrix = build_matrix(inp)
 
-    # one mode (on_demand) and no san -> single row
+    # One mode and no sanitizers yields a single workload.
     assert len(matrix) == 1
     row = matrix[0]
 
-    assert row["mode"] == "on_demand"
+    assert row["mode"] == "scaleset"
     assert row["san"] == ""
     assert row["build_preset"] == "relwithdebinfo"
     assert row["test_type"] == TEST_TYPE_REGULAR
@@ -196,8 +196,8 @@ def test_build_matrix_multiple_sanitizers():
     assert tsan["vm_name_suffix"] == "-tsan"
     assert tsan["number_of_retries"] == 1
 
-    # rows are all mode=on_demand in this setup
-    assert {row["mode"] for row in matrix} == {"on_demand"}
+    # All workloads use the controller-managed scale set.
+    assert {row["mode"] for row in matrix} == {"scaleset"}
 
 
 def test_build_matrix_large_tests_propagates_to_all_rows():
@@ -237,7 +237,7 @@ def test_build_matrix_skips_empty_san_targets():
     assert matrix[0]["san"] == ""
 
 
-def test_build_matrix_arm64_is_hybrid_and_build_only():
+def test_build_matrix_arm64_is_cross_compiled_and_build_only():
     inp = mk_inputs(
         contains={"blockstore": True, "storage": True},
         arm64=True,
@@ -247,11 +247,11 @@ def test_build_matrix_arm64_is_hybrid_and_build_only():
     assert len(matrix) == 2
     regular, arm = matrix
 
-    assert regular["mode"] == "on_demand"
+    assert regular["mode"] == "scaleset"
     assert regular["build_preset"] == "relwithdebinfo"
     assert regular["run_tests"] is True
 
-    assert arm["mode"] == "hybrid"
+    assert arm["mode"] == "scaleset"
     assert arm["build_preset"] == "relwithdebinfo"
     assert arm["build_target"] == "cloud/blockstore/apps/,cloud/storage/"
     assert arm["test_target"] == "cloud/blockstore/,cloud/storage/"
@@ -278,3 +278,23 @@ def test_build_matrix_arm64_coexists_with_sanitizers():
         "",
         "default-linux-armv9a_grace",
     ]
+
+
+def test_conflicting_legacy_labels_do_not_duplicate_workloads():
+    inp = mk_inputs(
+        scheduling_type="scaleset",
+        on_demand_label=True,
+        pooled_label=True,
+        hybrid_label=True,
+        san={"asan": True},
+    )
+    matrix = build_matrix(inp)
+    assert len(matrix) == 2
+    assert {row["build_preset"] for row in matrix} == {"relwithdebinfo", "release-asan"}
+
+
+def test_unknown_scheduling_configuration_is_rejected():
+    import pytest
+
+    with pytest.raises(ValueError, match="Unsupported scheduling type"):
+        build_matrix(mk_inputs(scheduling_type="typo"))

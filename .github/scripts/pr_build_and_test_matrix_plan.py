@@ -57,26 +57,17 @@ class Inputs:
 
 
 def decide_modes(inp: Inputs) -> List[str]:
-    st = inp.scheduling_type
-
-    run_pooled = (st == "pooled") or inp.has_pooled_label
-    run_hybrid = (st == "hybrid") or inp.has_hybrid_label
-
-    regular_or_empty = (st == "regular") or (st == "")
-    non_regular_non_empty = (st != "regular") and (st != "")
-
-    run_on_demand = (
-        regular_or_empty and (not inp.has_pooled_label) and (not inp.has_hybrid_label)
-    ) or (non_regular_non_empty and inp.has_on_demand_label)
-
-    modes: List[str] = []
-    if run_on_demand:
-        modes.append("on_demand")
-    if run_pooled:
-        modes.append("pooled")
-    if run_hybrid:
-        modes.append("hybrid")
-    return modes
+    # Legacy labels/configuration cannot duplicate workloads or create VMs here.
+    if inp.scheduling_type not in {
+        "",
+        "regular",
+        "on_demand",
+        "pooled",
+        "hybrid",
+        "scaleset",
+    }:
+        raise ValueError(f"Unsupported scheduling type: {inp.scheduling_type}")
+    return ["scaleset"]
 
 
 def compute_targets(inp: Inputs) -> tuple[str, str, Dict[str, str], Dict[str, str]]:
@@ -174,7 +165,7 @@ def build_matrix(inp: Inputs) -> list[dict]:
     if inp.has_arm64_label:
         include.append(
             {
-                "mode": "hybrid",
+                "mode": "scaleset",
                 "san": "",
                 "build_preset": "relwithdebinfo",
                 # The proxy planner still requires test metadata even though this

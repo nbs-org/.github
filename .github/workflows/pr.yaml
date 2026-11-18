@@ -44,7 +44,7 @@ env:
 jobs:
   resolve-actions-checkout-ref:
     if: github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
       actions_checkout_ref: ${{ steps.resolve-ref.outputs.actions_checkout_ref }}
     steps:
@@ -83,7 +83,7 @@ jobs:
           github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
         )
       }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
       result: ${{ steps.check-ownership-membership.outputs.result }}
     steps:
@@ -144,7 +144,7 @@ jobs:
       - resolve-actions-checkout-ref
       - check-running-allowed
     if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     outputs:
       matrix_include: ${{ steps.set-build-and-test-targets.outputs.matrix_include }}
     steps:
@@ -163,7 +163,7 @@ jobs:
         id: set-build-and-test-targets
         uses: ./.github/actions/nebius_calculate_pr_matrix
         with:
-          scheduling_type: ${{ vars.NEBIUS_SCHEDULING_TYPE || 'on_demand' }}
+          scheduling_type: scaleset
 
   build_and_test:
     needs: [resolve-actions-checkout-ref, check-running-allowed, create-build-and-test-target-var]
@@ -175,9 +175,6 @@ jobs:
     uses: ./.github/workflows/build_and_test_proxy.yaml
     with:
       actions_checkout_ref: ${{ needs.resolve-actions-checkout-ref.outputs.actions_checkout_ref }}
-      code_checkout_ref: ${{ github.event.pull_request.head.sha }}
-      code_rebase_ref: ${{ github.event.pull_request.base.ref }}
-      mode: ${{ matrix.mode }}
       allow_split_workload: ${{ !contains(toJSON(matrix), '"allow_split_workload"') || matrix.allow_split_workload }}
       build_target: ${{ matrix.build_target }}
       test_target: ${{ matrix.test_target }}
@@ -187,7 +184,6 @@ jobs:
       target_platform: ${{ matrix.target_platform }}
       test_size: ${{ matrix.test_size }}
       test_type: ${{ matrix.test_type }}
-      vm_name_suffix: ${{ matrix.vm_name_suffix }}
       number_of_retries: ${{ matrix.number_of_retries }}
       cache_update_build: false
       cache_update_tests: false
@@ -197,7 +193,7 @@ jobs:
   finalize-build-and-test-comments:
     needs: [resolve-actions-checkout-ref, check-running-allowed, create-build-and-test-target-var, build_and_test]
     if: ${{ always() && needs.check-running-allowed.outputs.result == 'true' && needs.create-build-and-test-target-var.outputs.matrix_include != '' }}
-    runs-on: [self-hosted, "self-hosted", "runner_light"]
+    runs-on: light-x86_64-22.04
     steps:
       - name: checkout workflow actions
         uses: actions/checkout@v7

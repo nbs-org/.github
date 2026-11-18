@@ -14,16 +14,20 @@ jobs:
             ${{ github.event_name == 'pull_request_review' ||
                 (github.event_name == 'issue_comment' && github.event.sender.type == 'User' &&
                  github.event.issue.pull_request != null) }}
-        runs-on: [self-hosted, "self-hosted", "runner_light"]
+        runs-on: light-x86_64-22.04
         steps:
         - name: Check approvals from left and right teams
           uses: actions/github-script@v9
+          env:
+            APPROVAL_ORG: ${{ vars.APPROVAL_ORG || github.repository_owner }}
+            APPROVAL_LEFT_TEAM: ${{ vars.APPROVAL_LEFT_TEAM || 'nbs_nebius' }}
+            APPROVAL_RIGHT_TEAM: ${{ vars.APPROVAL_RIGHT_TEAM || 'nbs_yandex' }}
           with:
             github-token: ${{ secrets.GH_PERSONAL_ACCESS_TOKEN }}
             script: |
-                const org            = 'ydb-platform';
-                const nebiusTeamSlug = 'nbs_nebius';
-                const yandexTeamSlug = 'nbs_yandex';
+                const org = process.env.APPROVAL_ORG;
+                const nebiusTeamSlug = process.env.APPROVAL_LEFT_TEAM;
+                const yandexTeamSlug = process.env.APPROVAL_RIGHT_TEAM;
 
                 // Immutable IDs: SvartMetal and EvgeniyKozev.
                 const superUsers = new Set([2557343, 127485837]);
