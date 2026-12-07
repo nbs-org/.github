@@ -1,0 +1,103 @@
+name: NBS App workflow validation profile
+on:
+  # The Go App reads these filters to select work for ydb-platform/nbs PRs.
+  # Jobs execute via workflow_call from the App-dispatched nbs-pr-ci.yaml.
+  # Job-level workflow_dispatch guards skip direct PR events before runner allocation.
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    paths:
+      - '.github/**'
+      - '!.github/vscode-yatool-extension/**'
+  workflow_call:
+    inputs:
+      head_sha:
+        type: string
+        required: true
+      workflow_sha:
+        type: string
+        required: true
+      matrix:
+        type: string
+        required: true
+      build_required:
+        type: boolean
+        required: true
+    secrets:
+      REMOTE_CACHE_USERNAME:
+        required: false
+      REMOTE_CACHE_PASSWORD:
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  validation:
+    name: validation-static-checks
+    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 60
+    steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.workflow_sha }}
+          persist-credentials: false
+          path: trusted
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ydb-platform/nbs
+          ref: ${{ inputs.head_sha }}
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+      - name: Install trusted validation dependencies
+        run: |
+          python -m pip install -r trusted/.github/scripts/requirements.txt -r trusted/.github/packer/scripts/requirements_dev.txt
+          bash trusted/.github/packer/scripts/install-github-release-tools.sh action-validator actionlint shellcheck shfmt
+      - name: Validate source workflows and scripts
+        working-directory: source
+        env:
+          PYTHONPATH: .github
+        run: |
+          actionlint -config-file .github/actionlint.yml -shellcheck= -pyflakes=
+          find .github/workflows .github/actions -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 | xargs -0 -r -n 1 action-validator
+          python .github/scripts/shell_extractor.py
+          find .temporary -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
+          find .temporary -type f -name '*.sh' -print0 | xargs -0 -r shfmt -d
+          flake8 --max-line-length 128 --ignore Q000,D100,D101,D102,D103,D104,D105,D106,D107,D401,D205,D400,E203,E704,W503 .github/
+          black --check .github/
+          pytest --tb=short --disable-warnings --maxfail=1 .github/scripts/
+          node .github/scripts/tracing/trace_report_js_test.js
+
+  build:
+    if: ${{ inputs.build_required && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    uses: ./.github/workflows/nbs-app-build.yaml
+    with:
+      head_sha: ${{ inputs.head_sha }}
+      workflow_sha: ${{ inputs.workflow_sha }}
+      matrix: ${{ inputs.matrix }}
+      receipt_name: validation-build
+    secrets:
+      REMOTE_CACHE_USERNAME: ${{ secrets.REMOTE_CACHE_USERNAME }}
+      REMOTE_CACHE_PASSWORD: ${{ secrets.REMOTE_CACHE_PASSWORD }}
+
+  receipt:
+    name: workflow-validation
+    needs: [validation, build]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+          BUILD_REQUIRED: ${{ inputs.build_required }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          test "$VALIDATION_RESULT" = success
+          if [ "$BUILD_REQUIRED" = true ]; then test "$BUILD_RESULT" = success; fi

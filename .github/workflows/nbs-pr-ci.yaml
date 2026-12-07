@@ -1,0 +1,124 @@
+name: NBS App CI
+run-name: nbs-ci:${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        type: string
+        required: true
+      source_repository:
+        type: string
+        required: true
+      pr_number:
+        type: string
+        required: true
+      head_sha:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
+      workflow_sha:
+        type: string
+        required: true
+      plan:
+        type: string
+        required: true
+      policy_digest:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: nbs-app-${{ inputs.request_id }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: app-preflight
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      validation-matrix: ${{ steps.plan.outputs.validation-matrix }}
+      build-test: ${{ steps.plan.outputs.build-test }}
+      pre-commit: ${{ steps.plan.outputs.pre-commit }}
+      workflow-validation: ${{ steps.plan.outputs.workflow-validation }}
+    steps:
+      - name: Require the configured App actor and a fresh run
+        env:
+          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+        run: |
+          test -n "$APP_BOT_ID"
+          test "$GITHUB_ACTOR_ID" = "$APP_BOT_ID"
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Validate the immutable execution plan
+        id: plan
+        env:
+          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+        run: python3 .github/scripts/app_ci.py
+
+  build:
+    needs: preflight
+    if: ${{ github.run_attempt == 1 && needs.preflight.outputs.build-test == 'true' }}
+    uses: ./.github/workflows/nbs-app-build.yaml
+    with:
+      head_sha: ${{ inputs.head_sha }}
+      workflow_sha: ${{ inputs.workflow_sha }}
+      matrix: ${{ needs.preflight.outputs.matrix }}
+    secrets:
+      REMOTE_CACHE_USERNAME: ${{ secrets.NBS_CI_CACHE_READ_USERNAME }}
+      REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
+
+  pre-commit:
+    needs: preflight
+    if: ${{ github.run_attempt == 1 && needs.preflight.outputs.pre-commit == 'true' }}
+    uses: ./.github/workflows/nbs-app-pre-commit.yaml
+    with:
+      head_sha: ${{ inputs.head_sha }}
+      base_sha: ${{ inputs.base_sha }}
+
+  validation:
+    needs: preflight
+    if: ${{ github.run_attempt == 1 && needs.preflight.outputs.workflow-validation == 'true' }}
+    uses: ./.github/workflows/nbs-app-validation.yaml
+    with:
+      head_sha: ${{ inputs.head_sha }}
+      workflow_sha: ${{ inputs.workflow_sha }}
+      matrix: ${{ needs.preflight.outputs.validation-matrix }}
+      build_required: ${{ needs.preflight.outputs.build-test != 'true' }}
+    secrets:
+      REMOTE_CACHE_USERNAME: ${{ secrets.NBS_CI_CACHE_READ_USERNAME }}
+      REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
+
+  result:
+    name: app-result
+    needs: [preflight, build, pre-commit, validation]
+    if: ${{ always() && github.run_attempt == 1 }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected profile to succeed
+        env:
+          PREFLIGHT: ${{ needs.preflight.result }}
+          BUILD_SELECTED: ${{ needs.preflight.outputs.build-test }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PRE_COMMIT_SELECTED: ${{ needs.preflight.outputs.pre-commit }}
+          PRE_COMMIT_RESULT: ${{ needs.pre-commit.result }}
+          VALIDATION_SELECTED: ${{ needs.preflight.outputs.workflow-validation }}
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+        run: |
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$PREFLIGHT" = success
+          if [ "$BUILD_SELECTED" = true ]; then test "$BUILD_RESULT" = success; fi
+          if [ "$PRE_COMMIT_SELECTED" = true ]; then test "$PRE_COMMIT_RESULT" = success; fi
+          if [ "$VALIDATION_SELECTED" = true ]; then test "$VALIDATION_RESULT" = success; fi

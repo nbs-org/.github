@@ -31,6 +31,23 @@ NBS change, dispatch `build_and_test.yaml` with its repository and commit SHA.
 Nested `workflow_call` files are internal to this repository; calling them
 directly from NBS would require an explicit CI-repository checkout contract.
 
+The new [NBS App CI entry point](.github/workflows/nbs-pr-ci.yaml) is dispatched by
+the separate `nbs-org/github-integration` App for source NBS PRs. It validates the
+numeric App actor, exact workflow release and source commits, a bounded typed plan,
+and first-run-only execution. Configure `NBS_CI_APP_BOT_ID` and protect the workflow
+release tag before enabling it. The App owns source checks, comments and approval;
+these workflows receive neither its private key nor its source write token.
+
+App profiles run component/sanitizer/large-test/ARM builds, base-config pre-commit,
+and workflow/shell/Python/JavaScript validation. The App path uses at most six
+unsplit build workloads, with two parallel workloads, and separately scoped
+`NBS_CI_CACHE_READ_USERNAME`/`NBS_CI_CACHE_READ_PASSWORD` secrets. It shares the
+normal build matrix when workflow validation also matches. Native Actions reruns
+are denied in execution jobs; request a new attempt through the App's `recheck`
+label. Existing manual/nightly workflows keep their own entry points and planner.
+The App changes have only local verification; installation, runner scopes and
+required-check cutover remain deployment work.
+
 ## Controller and runner setup
 
 Deploy `nebius-scaleset` separately with GitHub scope covering this repository

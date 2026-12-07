@@ -2,7 +2,17 @@ name: Build and test (ya)
 
 on:
   workflow_call:
+    secrets:
+      REMOTE_CACHE_USERNAME:
+        required: false
+      REMOTE_CACHE_PASSWORD:
+        required: false
+      NBS_READ_TOKEN:
+        required: false
     inputs:
+      app_managed:
+        type: boolean
+        default: false
       actions_checkout_ref:
         type: string
         required: true
@@ -93,6 +103,7 @@ env:
 
 jobs:
   build-and-test:
+    if: ${{ !inputs.app_managed || (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID) }}
     name: Build and test [build_preset=${{ inputs.build_preset }} component=${{ inputs.component == '' && 'all' || inputs.component }} target_platform=${{ inputs.target_platform == '' && 'native' || inputs.target_platform }}]
     runs-on: heavy-x86_64-22.04
     timeout-minutes: 480
@@ -103,8 +114,11 @@ jobs:
       test_failed: ${{ steps.test.outputs.test_failed || 'null' }}
       test_run_outcome: ${{ steps.test.outcome }}
     steps:
+    - name: Guard App-managed execution
+      if: inputs.app_managed
+      run: test "$GITHUB_RUN_ATTEMPT" = 1
     - name: Checkout NBS source
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       timeout-minutes: 10
       with:
         repository: ${{ inputs.source_repository }}
@@ -113,8 +127,10 @@ jobs:
         persist-credentials: false
         submodules: true
         clean: true
+    - name: Remove any source-provided helper checkout path
+      run: rm -rf -- trusted-actions
     - name: Checkout workflow actions
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       timeout-minutes: 10
       with:
         repository: ${{ github.repository }}
@@ -259,10 +275,13 @@ jobs:
     needs:
       - build-and-test
     # we can only rely on fact that test_failed can be null
-    if: ${{ inputs.run_tests && failure() && vars.SCALESET_RETRY_ON_NODE_FAILURE == 'yes' && (needs.build-and-test.outputs.test_failed == null && needs.build-and-test.outputs.test_run_outcome == null) }}
+    if: ${{ (!inputs.app_managed || (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID)) && inputs.run_tests && failure() && vars.SCALESET_RETRY_ON_NODE_FAILURE == 'yes' && (needs.build-and-test.outputs.test_failed == null && needs.build-and-test.outputs.test_run_outcome == null) }}
     steps:
+      - name: Guard App-managed execution
+        if: inputs.app_managed
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
       - name: Checkout NBS source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 10
         with:
           repository: ${{ inputs.source_repository }}
@@ -271,8 +290,10 @@ jobs:
           persist-credentials: false
           submodules: true
           clean: true
+      - name: Remove any source-provided helper checkout path
+        run: rm -rf -- trusted-actions
       - name: Checkout workflow actions
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         timeout-minutes: 10
         with:
           repository: ${{ github.repository }}

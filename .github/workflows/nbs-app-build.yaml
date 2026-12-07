@@ -1,0 +1,76 @@
+name: NBS App build profile
+on:
+  # The Go App reads these filters to select work for ydb-platform/nbs PRs.
+  # Jobs execute via workflow_call from the App-dispatched nbs-pr-ci.yaml.
+  # Job-level workflow_dispatch guards skip direct PR events before runner allocation.
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    paths:
+      - '**'
+      - '!ydb/docs/**'
+      - '!.github/**'
+      - '!example/**'
+      - '!doc/**'
+      - '!**.md'
+      - '.github/config/**'
+      - '.github/workflows/pr.yaml'
+  workflow_call:
+    inputs:
+      head_sha:
+        type: string
+        required: true
+      workflow_sha:
+        type: string
+        required: true
+      matrix:
+        type: string
+        required: true
+      receipt_name:
+        type: string
+        default: build-test
+    secrets:
+      REMOTE_CACHE_USERNAME:
+        required: false
+      REMOTE_CACHE_PASSWORD:
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  workloads:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    uses: ./.github/workflows/build_and_test_ya.yaml
+    with:
+      app_managed: true
+      source_repository: ydb-platform/nbs
+      source_ref: ${{ inputs.head_sha }}
+      actions_checkout_ref: ${{ inputs.workflow_sha }}
+      build_target: ${{ matrix.build_target }}
+      test_target: ${{ matrix.test_target }}
+      build_preset: ${{ matrix.build_preset }}
+      test_type: ${{ matrix.test_type }}
+      test_size: ${{ matrix.test_size }}
+      number_of_retries: ${{ matrix.number_of_retries }}
+      run_tests: ${{ matrix.run_tests }}
+      target_platform: ${{ matrix.target_platform }}
+      test_timeout_minutes: '390'
+      cache_update_build: false
+      cache_update_tests: false
+    secrets:
+      REMOTE_CACHE_USERNAME: ${{ secrets.REMOTE_CACHE_USERNAME }}
+      REMOTE_CACHE_PASSWORD: ${{ secrets.REMOTE_CACHE_PASSWORD }}
+  receipt:
+    name: ${{ inputs.receipt_name }}
+    needs: workloads
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          WORKLOAD_RESULT: ${{ needs.workloads.result }}
+        run: test "$WORKLOAD_RESULT" = success

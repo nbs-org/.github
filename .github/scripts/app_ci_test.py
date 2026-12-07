@@ -1,0 +1,105 @@
+import copy
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location(
+    "app_ci", Path(__file__).with_name("app_ci.py")
+)
+APP = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(APP)
+
+
+def dispatch():
+    plan = {
+        "profiles": ["build-test", "pre-commit"],
+        "components": ["blockstore", "tasks"],
+        "sanitizers": ["asan"],
+        "large_tests": False,
+        "arm64": True,
+    }
+    inputs = {
+        "request_id": "a" * 32,
+        "source_repository": "ydb-platform/nbs",
+        "pr_number": "123",
+        "head_sha": "b" * 40,
+        "base_sha": "c" * 40,
+        "workflow_sha": "d" * 40,
+        "plan": json.dumps(plan),
+        "policy_digest": "e" * 64,
+    }
+    env = {
+        "GITHUB_EVENT_NAME": "workflow_dispatch",
+        "GITHUB_RUN_ATTEMPT": "1",
+        "GITHUB_ACTOR_ID": "42",
+        "APP_BOT_ID": "42",
+        "GITHUB_REPOSITORY": "nbs-org/.github",
+        "GITHUB_WORKFLOW_SHA": "d" * 40,
+    }
+    return {"inputs": inputs}, env
+
+
+def test_app_plan_preserves_standard_sanitizer_and_arm_workloads():
+    event, env = dispatch()
+    plan = APP.validate(event, env)
+    rows = APP.matrix(plan)["include"]
+    assert len(rows) == 3
+    assert rows[0]["build_target"] == "cloud/blockstore/apps/,cloud/tasks/"
+    assert rows[0]["number_of_retries"] == "3"
+    assert rows[0]["test_size"] == "small,medium"
+    assert rows[1]["build_target"] == "cloud/blockstore/apps/"
+    assert rows[1]["build_preset"] == "release-asan"
+    assert rows[1]["number_of_retries"] == "1"
+    assert rows[2]["target_platform"] == "default-linux-armv9a_grace"
+    assert rows[2]["run_tests"] is False
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("GITHUB_EVENT_NAME", "pull_request_target"),
+        ("GITHUB_RUN_ATTEMPT", "2"),
+        ("GITHUB_ACTOR_ID", "99"),
+        ("APP_BOT_ID", ""),
+        ("GITHUB_WORKFLOW_SHA", "f" * 40),
+        ("GITHUB_REPOSITORY", "ydb-platform/nbs"),
+    ],
+)
+def test_denies_direct_dispatch_rerun_or_wrong_release(field, value):
+    event, env = dispatch()
+    env[field] = value
+    with pytest.raises(ValueError):
+        APP.validate(event, env)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"components": ["cloud/../../command"]},
+        {"profiles": ["unknown"]},
+        {"profiles": ["build-test", "build-test"]},
+        {"sanitizers": ["asan", "asan"]},
+        {"arm64": "true"},
+        {"large_tests": 1},
+        {"shell": "echo command"},
+    ],
+)
+def test_plan_cannot_supply_code_or_unbounded_options(override):
+    event, env = dispatch()
+    plan = json.loads(event["inputs"]["plan"])
+    plan.update(override)
+    event["inputs"]["plan"] = json.dumps(plan)
+    with pytest.raises(ValueError):
+        APP.validate(event, env)
+
+
+def test_matrix_bound_and_empty_sanitizer_targets():
+    event, env = dispatch()
+    plan = APP.validate(event, env)
+    plan.update(components=[], sanitizers=["asan", "tsan", "msan", "ubsan"])
+    assert len(APP.matrix(plan)["include"]) == 6
+    tasks = copy.deepcopy(plan)
+    tasks["components"] = ["tasks"]
+    assert len(APP.matrix(tasks)["include"]) == 2

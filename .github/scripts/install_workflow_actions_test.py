@@ -42,3 +42,20 @@ def test_missing_ci_checkout_leaves_source_untouched(tmp_path):
     result = subprocess.run(["bash", str(SCRIPT)], cwd=tmp_path, timeout=10)
     assert result.returncode != 0
     assert sentinel.read_text() == "source config"
+
+
+@pytest.mark.parametrize("link", [".github", ".github/config", ".github/config/escape"])
+def test_rejects_source_symlinks_without_changing_external_files(tmp_path, link):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "sentinel"
+    sentinel.write_text("unchanged")
+    ci = tmp_path / "trusted-actions/.github"
+    (ci / "actions").mkdir(parents=True)
+    (ci / "scripts").mkdir()
+    source_link = tmp_path / link
+    source_link.parent.mkdir(parents=True, exist_ok=True)
+    source_link.symlink_to(outside, target_is_directory=True)
+    result = subprocess.run(["bash", str(SCRIPT)], cwd=tmp_path, timeout=10)
+    assert result.returncode != 0
+    assert sentinel.read_text() == "unchanged"
