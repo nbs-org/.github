@@ -1,0 +1,63 @@
+name: Build light runner image
+run-name: Light runner image ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Identifier of the Flux image refresh
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-light-runner-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: light-x86_64-22.04
+    environment: runner-image-build
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve GitHub runner version and checksum
+        id: runner-release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dependencies="$RUNNER_TEMP/runner-release-deps"
+          python3 -m pip install --target "$dependencies" PyGithub==2.9.1
+          PYTHONPATH="$GITHUB_WORKSPACE/.github:$dependencies" \
+            python3 -m scripts.github_runner_release --version latest
+
+      - uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789
+        with:
+          version: 1.15.3
+
+      - name: Build and verify the Nebius image
+        shell: bash
+        working-directory: .github/packer
+        env:
+          PARENT_ID: ${{ secrets.NEBIUS_BUILDER_PROJECT_ID }}
+          SUBNET_ID: ${{ secrets.NEBIUS_BUILDER_SUBNET_ID }}
+          RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
+          RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
+          NEBIUS_BUILDER_CREDENTIALS: ${{ secrets.NEBIUS_BUILDER_CREDENTIALS }}
+        run: bash scripts/build-light-runner-image.sh
+
+      - name: Publish image metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-image
+          path: ${{ runner.temp }}/runner-image.json
+          if-no-files-found: error
+          retention-days: 7

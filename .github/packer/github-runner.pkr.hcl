@@ -1,7 +1,7 @@
 packer {
   required_plugins {
     nebius = {
-      version = ">= 0.0.4"
+      version = "= 0.0.8"
       source  = "github.com/nebius/nebius"
     }
   }
@@ -25,6 +25,11 @@ variable "USER_TO_CREATE" {
 variable "DEBUG_USER" {
   type    = string
   default = "debug"
+}
+
+variable "ENABLE_DEBUG_ACCESS" {
+  type    = bool
+  default = true
 }
 
 variable "ORG" {
@@ -61,8 +66,9 @@ variable "GITHUB_TOKEN" {
 }
 
 variable "NEBIUS_IAM_TOKEN" {
-  type    = string
-  default = env("NEBIUS_IAM_TOKEN")
+  type      = string
+  default   = env("NEBIUS_IAM_TOKEN")
+  sensitive = true
 }
 
 variable "PARENT_ID" {
@@ -199,6 +205,7 @@ build {
       "RUNNER_SHA256_X64=${var.RUNNER_SHA256_X64}",
       "USER_TO_CREATE=${var.USER_TO_CREATE}",
       "DEBUG_USER=${var.DEBUG_USER}",
+      "ENABLE_DEBUG_ACCESS=${var.ENABLE_DEBUG_ACCESS}",
       "PASSWORD_HASH=${var.PASSWORD_HASH}",
       "GITHUB_TOKEN=${var.GITHUB_TOKEN}",
       "ORG=${var.ORG}",

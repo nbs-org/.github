@@ -24,6 +24,7 @@ function on_exit() {
 trap on_exit EXIT
 
 DEBUG_USER=${DEBUG_USER:-debug}
+ENABLE_DEBUG_ACCESS=${ENABLE_DEBUG_ACCESS:-true}
 
 function create_password_user() {
     local user_name=$1
@@ -143,22 +144,24 @@ MIME_TYPES_PLAINTEXT_LINE="text/plain out err log stderr stdout trace jsonl back
 MIME_TYPES_FILE='/etc/mime.types'
 grep -qF -- "$MIME_TYPES_PLAINTEXT_LINE" "$MIME_TYPES_FILE" || echo "$MIME_TYPES_PLAINTEXT_LINE" | tee -a "$MIME_TYPES_FILE" || true
 
-create_password_user "${USER_TO_CREATE}"
-create_password_user "${DEBUG_USER}"
-sed -i -e 's/\\\$/$/g' /etc/shadow
+if [ "$ENABLE_DEBUG_ACCESS" = true ]; then
+    create_password_user "${USER_TO_CREATE}"
+    create_password_user "${DEBUG_USER}"
+    sed -i -e 's/\\\$/$/g' /etc/shadow
+    usermod -a -G kvm,docker,disk "${DEBUG_USER}"
+    echo "${DEBUG_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/99-${DEBUG_USER}"
+    chmod 0440 "/etc/sudoers.d/99-${DEBUG_USER}"
+else
+    adduser --gecos "" --disabled-password --shell /bin/bash "${USER_TO_CREATE}"
+fi
 usermod -a -G kvm "${USER_TO_CREATE}"
 usermod -a -G docker "${USER_TO_CREATE}"
 usermod -a -G disk "${USER_TO_CREATE}"
-usermod -a -G kvm "${DEBUG_USER}"
-usermod -a -G docker "${DEBUG_USER}"
-usermod -a -G disk "${DEBUG_USER}"
 cat > "/etc/sudoers.d/99-${USER_TO_CREATE}" << EOF
 Cmnd_Alias GITHUB_RUNNER_LOGS = /usr/local/bin/actions-runner-collect-system-logs.sh
 ${USER_TO_CREATE} ALL=(root) NOPASSWD: GITHUB_RUNNER_LOGS
 EOF
 chmod 0440 "/etc/sudoers.d/99-${USER_TO_CREATE}"
-echo "${DEBUG_USER} ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/99-${DEBUG_USER}"
-chmod 0440 "/etc/sudoers.d/99-${DEBUG_USER}"
 chown -R "${USER_TO_CREATE}:${USER_TO_CREATE}" /actions-runner
 
 # allow coredumps
@@ -197,6 +200,13 @@ fi
 
 # remove auto-logout timeout
 [ -f /etc/profile.d/tmout.sh ] && rm /etc/profile.d/tmout.sh
+
+if [ "$ENABLE_DEBUG_ACCESS" = false ]; then
+    sync
+    runuser -u "$USER_TO_CREATE" -- /actions-runner/bin/Runner.Listener --version
+    aws --version
+    exit 0
+fi
 
 if [ -n "$GITHUB_TOKEN" ] && [ -n "$ORG" ] && [ -n "$TEAM" ]; then
     export KEYS_FILE

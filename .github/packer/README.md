@@ -1,8 +1,14 @@
-The image recipe is retained from NBS as preparation tooling. This repository
-has no Packer workflow or workflow-owned runner provisioning. Build images with
-a separate deployment identity, then configure their IDs in `nebius-scaleset`.
-The controller installs and starts the JIT service and owns VM/key retirement.
-Never supply the image-builder identity to CI jobs.
+The [light runner image workflow](../workflows/build-light-runner-image.yaml)
+builds the NBS image recipe on a private light runner in
+`github-ci-scaleset-light`. The Flux repository dispatches the build and
+reads `runner-image.json` from its successful run. Use a separate Nebius
+service account for the `NEBIUS_BUILDER_CREDENTIALS` secret in the
+`runner-image-build` environment. Restrict that environment to the main branch
+and set `NEBIUS_BUILDER_PROJECT_ID` and `NEBIUS_BUILDER_SUBNET_ID` there.
+The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
+and disk.
+
+For a manual build with the legacy debug login configuration:
 
 1. Install packer https://developer.hashicorp.com/packer/tutorials/docker-get-started/get-started-install-cli
 2. Obtain token:
@@ -14,8 +20,8 @@ export GITHUB_TOKEN=$(gh auth token)
 ```
 export ORG=ydb-platform
 export TEAM=nbs_nebius
-export PARENT_ID="project-e02gfsnkpr00d7kw1dw8jw"
-export SUBNET_ID="vpcsubnet-e02dsth0aw7vwxzn77"
+export PARENT_ID="<Nebius project ID>"
+export SUBNET_ID="<Nebius subnet ID>"
 export VM_USER_PASSWD=$(openssl passwd -6 -salt xyz  yourpass)
 ```
 4. Init packer
