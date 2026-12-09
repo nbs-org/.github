@@ -25,6 +25,7 @@ trap on_exit EXIT
 
 DEBUG_USER=${DEBUG_USER:-debug}
 ENABLE_DEBUG_ACCESS=${ENABLE_DEBUG_ACCESS:-true}
+OPERATOR_SSH_KEY_B64=${OPERATOR_SSH_KEY_B64:-}
 
 function create_password_user() {
     local user_name=$1
@@ -153,6 +154,9 @@ if [ "$ENABLE_DEBUG_ACCESS" = true ]; then
     chmod 0440 "/etc/sudoers.d/99-${DEBUG_USER}"
 else
     adduser --gecos "" --disabled-password --shell /bin/bash "${USER_TO_CREATE}"
+    if [ -n "$OPERATOR_SSH_KEY_B64" ]; then
+        adduser --gecos "" --disabled-password --shell /bin/bash "${DEBUG_USER}"
+    fi
 fi
 usermod -a -G kvm "${USER_TO_CREATE}"
 usermod -a -G docker "${USER_TO_CREATE}"
@@ -202,6 +206,18 @@ fi
 [ -f /etc/profile.d/tmout.sh ] && rm /etc/profile.d/tmout.sh
 
 if [ "$ENABLE_DEBUG_ACCESS" = false ]; then
+    set +x
+    if [ -n "$OPERATOR_SSH_KEY_B64" ]; then
+        KEYS_FILE=$(mktemp)
+        printf '%s' "$OPERATOR_SSH_KEY_B64" | base64 -d > "$KEYS_FILE"
+        ssh-keygen -lf "$KEYS_FILE" >/dev/null
+        install_authorized_keys "${USER_TO_CREATE}"
+        install_authorized_keys "${DEBUG_USER}"
+        rm -f "$KEYS_FILE"
+        printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > /etc/ssh/sshd_config.d/00-nbs-runner-ssh.conf
+        /usr/sbin/sshd -t
+    fi
+    set -x
     sync
     runuser -u "$USER_TO_CREATE" -- /actions-runner/bin/Runner.Listener --version
     aws --version

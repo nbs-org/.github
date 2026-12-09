@@ -6,6 +6,9 @@ reads `runner-image.json` from its successful run. The main-only
 dedicated Nebius image-builder service account. Set
 `NEBIUS_BUILDER_SERVICE_ACCOUNT_ID`, `NEBIUS_BUILDER_PROJECT_ID`, and
 `NEBIUS_BUILDER_SUBNET_ID` in that environment.
+Set `OPERATOR_SSH_PUBLIC_KEY` to one OpenSSH public key without a comment or
+options. The image installs this key for both `github` and `debug` and disables
+SSH password authentication. Network access to TCP/22 is managed separately.
 The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
 and disk.
 

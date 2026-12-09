@@ -32,6 +32,12 @@ variable "ENABLE_DEBUG_ACCESS" {
   default = true
 }
 
+variable "OPERATOR_SSH_KEY_B64" {
+  type      = string
+  default   = env("OPERATOR_SSH_KEY_B64")
+  sensitive = true
+}
+
 variable "ORG" {
   type    = string
   default = "ydb-platform"
@@ -206,6 +212,7 @@ build {
       "USER_TO_CREATE=${var.USER_TO_CREATE}",
       "DEBUG_USER=${var.DEBUG_USER}",
       "ENABLE_DEBUG_ACCESS=${var.ENABLE_DEBUG_ACCESS}",
+      "OPERATOR_SSH_KEY_B64=${var.OPERATOR_SSH_KEY_B64}",
       "PASSWORD_HASH=${var.PASSWORD_HASH}",
       "GITHUB_TOKEN=${var.GITHUB_TOKEN}",
       "ORG=${var.ORG}",

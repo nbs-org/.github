@@ -52,6 +52,7 @@ jobs:
           SUBNET_ID: ${{ secrets.NEBIUS_BUILDER_SUBNET_ID }}
           RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
           RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
+          OPERATOR_SSH_PUBLIC_KEY: ${{ secrets.OPERATOR_SSH_PUBLIC_KEY }}
           NEBIUS_BUILDER_SERVICE_ACCOUNT_ID: ${{ secrets.NEBIUS_BUILDER_SERVICE_ACCOUNT_ID }}
         run: bash scripts/build-light-runner-image.sh
 

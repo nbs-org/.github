@@ -6,10 +6,20 @@ set -euo pipefail
 [[ "$NEBIUS_BUILDER_SERVICE_ACCOUNT_ID" =~ ^serviceaccount-[a-z0-9]+$ ]]
 [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$RUNNER_SHA256_X64" =~ ^[[:xdigit:]]{64}$ ]]
+ssh_key_pattern='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+$'
+if [[ ! "${OPERATOR_SSH_PUBLIC_KEY:-}" =~ $ssh_key_pattern ]]; then
+    echo 'Set OPERATOR_SSH_PUBLIC_KEY to one OpenSSH public key without a comment or options.' >&2
+    exit 1
+fi
 
 umask 077
 credentials_dir=$(mktemp -d "$RUNNER_TEMP/nebius-builder.XXXXXX")
 trap 'rm -rf -- "$credentials_dir"' EXIT
+printf '%s\n' "$OPERATOR_SSH_PUBLIC_KEY" > "$credentials_dir/operator.pub"
+ssh-keygen -lf "$credentials_dir/operator.pub" >/dev/null
+OPERATOR_SSH_KEY_B64=$(base64 -w 0 "$credentials_dir/operator.pub")
+printf '::add-mask::%s\n' "$OPERATOR_SSH_KEY_B64"
+unset OPERATOR_SSH_PUBLIC_KEY
 cat > "$credentials_dir/config.yaml" <<EOF
 default: builder
 profiles:
@@ -61,7 +71,7 @@ NEBIUS_IAM_TOKEN=$(nebius_cli iam get-access-token)
 test -n "$NEBIUS_IAM_TOKEN"
 printf '::add-mask::%s\n' "$NEBIUS_IAM_TOKEN"
 build_status=0
-NEBIUS_IAM_TOKEN="$NEBIUS_IAM_TOKEN" GITHUB_TOKEN='' PASSWORD_HASH='' \
+NEBIUS_IAM_TOKEN="$NEBIUS_IAM_TOKEN" OPERATOR_SSH_KEY_B64="$OPERATOR_SSH_KEY_B64" GITHUB_TOKEN='' PASSWORD_HASH='' \
     env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
     timeout --signal=INT --kill-after=8m 75m packer build \
     -var 'ENABLE_DEBUG_ACCESS=false' \
