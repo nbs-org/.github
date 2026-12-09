@@ -96,7 +96,15 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubc
 curl -sSL https://artifacts.nebius.cloud/cli/install.sh | NEBIUS_INSTALL_FOLDER=/usr/local/bin bash
 nebius version || nebius --version
 
-apt-get update
+# A mirror can publish Release and Packages files at different times.
+apt_update_attempt=1
+until apt-get -o APT::Update::Error-Mode=any update; do
+    if (( apt_update_attempt == 4 )); then
+        exit 100
+    fi
+    sleep "$((apt_update_attempt * 15))"
+    ((apt_update_attempt += 1))
+done
 apt-get -y upgrade
 
 # linux-image-generic-hwe-22.04 is important because default (5.15) kernel doesn't allow
