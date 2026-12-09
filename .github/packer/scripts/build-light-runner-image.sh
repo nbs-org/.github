@@ -22,7 +22,7 @@ EOF
 
 refresh_github_oidc_token() {
     printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
-        curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL" |
+        curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.nebius.com" |
         jq -er '.value | select(type == "string" and length > 0)' > "$credentials_dir/oidc.jwt"
     # Report the subject only. It must match the Nebius binding for this environment.
     python3 - "$credentials_dir/oidc.jwt" <<'PY'
