@@ -1,10 +1,11 @@
 The [light runner image workflow](../workflows/build-light-runner-image.yaml)
 builds the NBS image recipe on a private light runner in
 `github-ci-scaleset-light`. The Flux repository dispatches the build and
-reads `runner-image.json` from its successful run. Use a separate Nebius
-service account for the `NEBIUS_BUILDER_CREDENTIALS` secret in the
-`runner-image-build` environment. Restrict that environment to the main branch
-and set `NEBIUS_BUILDER_PROJECT_ID` and `NEBIUS_BUILDER_SUBNET_ID` there.
+reads `runner-image.json` from its successful run. The main-only
+`runner-image-build` environment uses GitHub OIDC to authenticate as a
+dedicated Nebius image-builder service account. Set
+`NEBIUS_BUILDER_SERVICE_ACCOUNT_ID`, `NEBIUS_BUILDER_PROJECT_ID`, and
+`NEBIUS_BUILDER_SUBNET_ID` in that environment.
 The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
 and disk.
 

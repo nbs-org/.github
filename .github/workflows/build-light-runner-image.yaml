@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: build-light-runner-image
@@ -51,7 +52,7 @@ jobs:
           SUBNET_ID: ${{ secrets.NEBIUS_BUILDER_SUBNET_ID }}
           RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
           RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
-          NEBIUS_BUILDER_CREDENTIALS: ${{ secrets.NEBIUS_BUILDER_CREDENTIALS }}
+          NEBIUS_BUILDER_SERVICE_ACCOUNT_ID: ${{ secrets.NEBIUS_BUILDER_SERVICE_ACCOUNT_ID }}
         run: bash scripts/build-light-runner-image.sh
 
       - name: Publish image metadata

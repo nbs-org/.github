@@ -1,25 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${NEBIUS_BUILDER_CREDENTIALS:?Configure the runner-image-build environment secret}"
 [[ "$PARENT_ID" =~ ^project-[a-z0-9]+$ ]]
 [[ "$SUBNET_ID" =~ ^vpcsubnet-[a-z0-9]+$ ]]
+[[ "$NEBIUS_BUILDER_SERVICE_ACCOUNT_ID" =~ ^serviceaccount-[a-z0-9]+$ ]]
 [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$RUNNER_SHA256_X64" =~ ^[[:xdigit:]]{64}$ ]]
 
 umask 077
 credentials_dir=$(mktemp -d "$RUNNER_TEMP/nebius-builder.XXXXXX")
 trap 'rm -rf -- "$credentials_dir"' EXIT
-printf '%s' "$NEBIUS_BUILDER_CREDENTIALS" > "$credentials_dir/credentials.json"
-unset NEBIUS_BUILDER_CREDENTIALS
 cat > "$credentials_dir/config.yaml" <<EOF
 default: builder
 profiles:
   builder:
     auth-type: service account
     parent-id: $PARENT_ID
-    service-account-credentials-file-path: $credentials_dir/credentials.json
+    service-account-id: $NEBIUS_BUILDER_SERVICE_ACCOUNT_ID
+    federated-subject-credentials-file-path: $credentials_dir/oidc.jwt
 EOF
+
+refresh_github_oidc_token() {
+    printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+        curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL" |
+        jq -er '.value | select(type == "string" and length > 0)' > "$credentials_dir/oidc.jwt"
+    # Report the subject only. It must match the Nebius binding for this environment.
+    python3 - "$credentials_dir/oidc.jwt" <<'PY'
+import base64
+import json
+import sys
+from pathlib import Path
+
+payload = Path(sys.argv[1]).read_text().split(".")[1]
+claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+print(f"GitHub OIDC subject: {claims['sub']}")
+PY
+}
 
 nebius_cli() {
     nebius --config "$credentials_dir/config.yaml" --profile builder --no-browser "$@"
@@ -40,16 +56,19 @@ cleanup_build() {
 }
 
 packer init github-runner.pkr.hcl
+refresh_github_oidc_token
 NEBIUS_IAM_TOKEN=$(nebius_cli iam get-access-token)
 test -n "$NEBIUS_IAM_TOKEN"
 printf '::add-mask::%s\n' "$NEBIUS_IAM_TOKEN"
 build_status=0
 NEBIUS_IAM_TOKEN="$NEBIUS_IAM_TOKEN" GITHUB_TOKEN='' PASSWORD_HASH='' \
+    env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
     timeout --signal=INT --kill-after=8m 75m packer build \
     -var 'ENABLE_DEBUG_ACCESS=false' \
     -var "RUNNER_VERSION=$RUNNER_VERSION" \
     -var "RUNNER_SHA256_X64=$RUNNER_SHA256_X64" github-runner.pkr.hcl || build_status=$?
 unset NEBIUS_IAM_TOKEN
+refresh_github_oidc_token
 cleanup_build
 if (( build_status != 0 )); then
     exit "$build_status"
