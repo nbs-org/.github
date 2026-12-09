@@ -1,0 +1,39 @@
+name: Runner storage smoke
+on:
+  workflow_dispatch:
+    inputs:
+      bucket:
+        description: Scaleset artifact bucket
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: runner-storage-smoke
+  cancel-in-progress: false
+jobs:
+  runner:
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 10
+    env:
+      CANARY_BUCKET: ${{ inputs.bucket }}
+    steps:
+      - name: Verify per-runner object storage access
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -r "$AWS_SHARED_CREDENTIALS_FILE"
+          endpoint="$AWS_ENDPOINT_URL_S3"
+          object="light/smoke/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/result.txt"
+          printf '%s\n' 'Nebius runner storage smoke' > "$RUNNER_TEMP/canary.txt"
+          version=$(aws --endpoint-url "$endpoint" s3api put-object \
+            --bucket "$CANARY_BUCKET" --key "$object" --body "$RUNNER_TEMP/canary.txt" \
+            --query VersionId --output text)
+          test -n "$version" && test "$version" != None
+          cleanup() {
+            aws --endpoint-url "$endpoint" s3api delete-object --bucket "$CANARY_BUCKET" \
+              --key "$object" --version-id "$version" >/dev/null
+          }
+          trap cleanup EXIT
+          aws --endpoint-url "$endpoint" s3api get-object --bucket "$CANARY_BUCKET" \
+            --key "$object" --version-id "$version" "$RUNNER_TEMP/download.txt" >/dev/null
+          cmp "$RUNNER_TEMP/canary.txt" "$RUNNER_TEMP/download.txt"
