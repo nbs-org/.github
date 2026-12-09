@@ -216,6 +216,11 @@ if [ "$ENABLE_DEBUG_ACCESS" = false ]; then
         rm -f "$KEYS_FILE"
         printf '%s\n' 'PasswordAuthentication no' 'KbdInteractiveAuthentication no' > /etc/ssh/sshd_config.d/00-nbs-runner-ssh.conf
         /usr/sbin/sshd -t
+        debug_sudoers="/etc/sudoers.d/99-${DEBUG_USER}"
+        printf '%s ALL=(root) NOPASSWD:ALL\n' "$DEBUG_USER" > "$debug_sudoers"
+        chmod 0440 "$debug_sudoers"
+        visudo -cf "$debug_sudoers"
+        test "$(runuser -u "$DEBUG_USER" -- sudo -n id -u)" = 0
     fi
     set -x
     sync
