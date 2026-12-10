@@ -30,12 +30,13 @@ jobs:
     secrets: inherit
     with:
       allow_split_workload: false
+      use_runner_artifacts: true
       build_target: 'cloud/blockstore/apps/,cloud/filestore/apps/,cloud/storage/,cloud/fastshard/'
       test_target: 'cloud/blockstore/,cloud/filestore/,cloud/storage/,cloud/fastshard/'
       test_type: "unittest,clang_tidy,gtest,py3test,py2test,pytest"
       test_size: small,medium,large
       build_preset: release-asan
-      cache_update_build: true
-      cache_update_tests: true
+      cache_update_build: ${{ vars.POOLED_HEAVY_BAZEL_REMOTE_CACHE_READ_ONLY != 'true' }}
+      cache_update_tests: ${{ vars.POOLED_HEAVY_BAZEL_REMOTE_CACHE_READ_ONLY != 'true' }}
       sleep_after_tests: 1
       number_of_retries: 1

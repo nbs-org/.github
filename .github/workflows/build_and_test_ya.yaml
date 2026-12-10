@@ -5,6 +5,8 @@ on:
     secrets:
       ARTIFACT_BUCKET:
         required: false
+      NBS_FORK_ARTIFACT_BUCKET:
+        required: false
       REMOTE_CACHE_USERNAME:
         required: false
       REMOTE_CACHE_PASSWORD:
@@ -12,6 +14,9 @@ on:
       NBS_READ_TOKEN:
         required: false
     inputs:
+      use_runner_artifacts:
+        type: boolean
+        default: false
       app_managed:
         type: boolean
         default: false
@@ -100,6 +105,7 @@ on:
         description: "Per ya make test attempt timeout in minutes"
 
 env:
+  NBS_PRIVATE_S3: ${{ (inputs.use_runner_artifacts || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs')) && 'true' || 'false' }}
   NBS_SOURCE_REPOSITORY: ${{ inputs.source_repository }}
   NBS_SOURCE_SHA: ${{ inputs.source_ref }}
   GIT_CONFIG_COUNT: "1"
@@ -172,11 +178,11 @@ jobs:
     - name: Prepare AWS CLI
       uses: ./.github/actions/s3cmd
       with:
-        s3_bucket: ${{ (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (!(inputs.app_managed && inputs.source_repository == 'nbs-org/nbs') && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
-        s3_endpoint: ${{ !(inputs.app_managed && inputs.source_repository == 'nbs-org/nbs') && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
+        s3_bucket: ${{ (inputs.use_runner_artifacts && secrets.NBS_FORK_ARTIFACT_BUCKET) || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
+        s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
         s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
         folder_prefix: nebius-
-        object_prefix: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && 'heavy/' || '' }}
+        object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
         build_preset: ${{ inputs.build_preset }}
         target_platform: ${{ inputs.target_platform }}
         install: false
@@ -336,11 +342,11 @@ jobs:
       - name: Prepare AWS CLI
         uses: ./.github/actions/s3cmd
         with:
-          s3_bucket: ${{ (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (!(inputs.app_managed && inputs.source_repository == 'nbs-org/nbs') && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
-          s3_endpoint: ${{ !(inputs.app_managed && inputs.source_repository == 'nbs-org/nbs') && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
+          s3_bucket: ${{ (inputs.use_runner_artifacts && secrets.NBS_FORK_ARTIFACT_BUCKET) || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
+          s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
           s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
           folder_prefix: nebius-
-          object_prefix: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && 'heavy/' || '' }}
+          object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
           build_preset: ${{ inputs.build_preset }}
           target_platform: ${{ inputs.target_platform }}
           install: false

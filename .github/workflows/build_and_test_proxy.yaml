@@ -15,6 +15,9 @@ on:
         required: false
         type: string
         default: ""
+      use_runner_artifacts:
+        type: boolean
+        default: false
       allow_split_workload:
         required: false
         type: boolean
@@ -169,6 +172,7 @@ jobs:
       target_platform: ${{ inputs.target_platform }}
       test_size:    ${{ inputs.test_size }}
       test_type:    ${{ matrix.test_type }}
+      use_runner_artifacts: ${{ inputs.use_runner_artifacts }}
       cache_update_build: ${{ inputs.cache_update_build }}
       cache_update_tests: ${{ inputs.cache_update_tests }}
       number_of_retries: ${{ format('{0}', matrix.number_of_retries) }}
