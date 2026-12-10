@@ -75,6 +75,27 @@ def test_denies_direct_dispatch_rerun_or_wrong_release(field, value):
 
 
 @pytest.mark.parametrize(
+    "allowed,requested,accepted",
+    [
+        ("ydb-platform/nbs", "ydb-platform/nbs", True),
+        ("ydb-platform/nbs", "nbs-org/nbs", False),
+        ("nbs-org/nbs", "nbs-org/nbs", True),
+        ("nbs-org/nbs", "ydb-platform/nbs", False),
+        ("elsewhere/nbs", "elsewhere/nbs", False),
+    ],
+)
+def test_dispatch_uses_only_the_workflow_configured_source(allowed, requested, accepted):
+    event, env = dispatch()
+    env["APP_SOURCE_REPOSITORY"] = allowed
+    event["inputs"]["source_repository"] = requested
+    if accepted:
+        assert APP.validate(event, env)["profiles"] == ["build-test", "pre-commit"]
+    else:
+        with pytest.raises(ValueError, match="unauthorized dispatch context"):
+            APP.validate(event, env)
+
+
+@pytest.mark.parametrize(
     "override",
     [
         {"components": ["cloud/../../command"]},

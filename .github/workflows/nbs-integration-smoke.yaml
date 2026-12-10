@@ -1,11 +1,7 @@
-name: NBS integration smoke
+name: NBS PR CI
 run-name: nbs-ci:${{ inputs.request_id }}
 
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: [".nbs-integration-smoke/**"]
   workflow_dispatch:
     inputs:
       request_id:
@@ -35,81 +31,22 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
-  preflight:
-    name: app-preflight
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.run_attempt == 1 &&
-      github.actor_id == '366981846' &&
-      github.repository == 'nbs-org/.github' &&
-      inputs.source_repository == 'nbs-org/nbs'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Validate the App dispatch
-        env:
-          REQUEST_ID: ${{ inputs.request_id }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-          HEAD_SHA: ${{ inputs.head_sha }}
-          BASE_SHA: ${{ inputs.base_sha }}
-          WORKFLOW_SHA: ${{ inputs.workflow_sha }}
-          PLAN: ${{ inputs.plan }}
-          POLICY_DIGEST: ${{ inputs.policy_digest }}
-        run: |
-          set -euo pipefail
-          [[ "$REQUEST_ID" =~ ^[a-f0-9]{32}$ ]]
-          [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]
-          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$WORKFLOW_SHA" == "$GITHUB_WORKFLOW_SHA" ]]
-          [[ "$POLICY_DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          jq -e '. == {"profiles":["integration-smoke"],"components":[],"sanitizers":[],"large_tests":false,"arm64":false}' <<< "$PLAN"
-
-  smoke:
-    name: integration-smoke
-    needs: preflight
-    runs-on: heavy-x86_64-22.04
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: nbs-org/nbs
-          ref: ${{ inputs.head_sha }}
-          submodules: true
-          persist-credentials: false
-      - name: Verify the tested PR head
-        env:
-          HEAD_SHA: ${{ inputs.head_sha }}
-        run: |
-          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
-          test "$(cat .nbs-integration-smoke/probe.txt)" = "NBS integration smoke"
-      - name: Run Blockstore and storage unit tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          output_dir="$RUNNER_TEMP/nbs-build"
-          mkdir -p "$output_dir"
-          ./ya make -T --run-tests --test-size=small --test-type=unittest \
-            --build=relwithdebinfo -j "$(nproc)" --link-threads=4 \
-            --output "$output_dir" --junit "$RUNNER_TEMP/nbs-junit.xml" \
-            cloud/blockstore/libs/common/ut cloud/storage/core/libs/compression/ut
-          python3 - "$RUNNER_TEMP/nbs-junit.xml" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          tests = list(ET.parse(sys.argv[1]).iter("testcase"))
-          executed = [test for test in tests if test.find("skipped") is None]
-          if not executed:
-              raise SystemExit("No unit tests executed")
-          print(f"Executed {len(executed)} unit tests")
-          PY
-
-  result:
-    name: app-result
-    needs: smoke
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: test "$GITHUB_RUN_ATTEMPT" = 1
+  ci:
+    if: ${{ github.repository == 'nbs-org/.github' && github.run_attempt == 1 && format('{0}', github.actor_id) == '366981846' }}
+    uses: ./.github/workflows/nbs-pr-ci.yaml
+    with:
+      request_id: ${{ inputs.request_id }}
+      source_repository: ${{ inputs.source_repository }}
+      pr_number: ${{ inputs.pr_number }}
+      head_sha: ${{ inputs.head_sha }}
+      base_sha: ${{ inputs.base_sha }}
+      workflow_sha: ${{ inputs.workflow_sha }}
+      plan: ${{ inputs.plan }}
+      policy_digest: ${{ inputs.policy_digest }}
+      app_bot_id: "366981846"
+      allowed_source_repository: nbs-org/nbs
+    secrets:
+      ARTIFACT_BUCKET: ${{ secrets.NBS_FORK_ARTIFACT_BUCKET }}

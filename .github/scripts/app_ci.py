@@ -35,13 +35,15 @@ def validate(event, env):
         not isinstance(v, str) for v in inputs.values()
     ):
         raise ValueError("invalid dispatch inputs")
+    source_repository = env.get("APP_SOURCE_REPOSITORY", "ydb-platform/nbs")
     if (
-        env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+        source_repository not in {"ydb-platform/nbs", "nbs-org/nbs"}
+        or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
         or env.get("GITHUB_RUN_ATTEMPT") != "1"
         or not re.fullmatch(r"[1-9][0-9]*", env.get("APP_BOT_ID", ""))
         or env.get("GITHUB_ACTOR_ID") != env.get("APP_BOT_ID")
         or env.get("GITHUB_REPOSITORY") != "nbs-org/.github"
-        or inputs["source_repository"] != "ydb-platform/nbs"
+        or inputs["source_repository"] != source_repository
         or inputs["workflow_sha"] != env.get("GITHUB_WORKFLOW_SHA")
     ):
         raise ValueError("unauthorized dispatch context")

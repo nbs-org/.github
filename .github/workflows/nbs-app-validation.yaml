@@ -11,6 +11,12 @@ on:
       - '!.github/vscode-yatool-extension/**'
   workflow_call:
     inputs:
+      source_repository:
+        type: string
+        required: true
+      app_bot_id:
+        type: string
+        required: true
       head_sha:
         type: string
         required: true
@@ -24,6 +30,8 @@ on:
         type: boolean
         required: true
     secrets:
+      ARTIFACT_BUCKET:
+        required: false
       REMOTE_CACHE_USERNAME:
         required: false
       REMOTE_CACHE_PASSWORD:
@@ -34,7 +42,7 @@ permissions:
 jobs:
   validation:
     name: validation-static-checks
-    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == inputs.app_bot_id }}
     runs-on: light-x86_64-22.04
     timeout-minutes: 60
     steps:
@@ -46,7 +54,7 @@ jobs:
           path: trusted
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ydb-platform/nbs
+          repository: ${{ inputs.source_repository }}
           ref: ${{ inputs.head_sha }}
           persist-credentials: false
           path: source
@@ -76,14 +84,17 @@ jobs:
           node .github/scripts/tracing/trace_report_js_test.js
 
   build:
-    if: ${{ inputs.build_required && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    if: ${{ inputs.build_required && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == inputs.app_bot_id }}
     uses: ./.github/workflows/nbs-app-build.yaml
     with:
+      source_repository: ${{ inputs.source_repository }}
+      app_bot_id: ${{ inputs.app_bot_id }}
       head_sha: ${{ inputs.head_sha }}
       workflow_sha: ${{ inputs.workflow_sha }}
       matrix: ${{ inputs.matrix }}
       receipt_name: validation-build
     secrets:
+      ARTIFACT_BUCKET: ${{ secrets.ARTIFACT_BUCKET }}
       REMOTE_CACHE_USERNAME: ${{ secrets.REMOTE_CACHE_USERNAME }}
       REMOTE_CACHE_PASSWORD: ${{ secrets.REMOTE_CACHE_PASSWORD }}
 

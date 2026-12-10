@@ -17,6 +17,12 @@ on:
       - '.github/workflows/pr.yaml'
   workflow_call:
     inputs:
+      source_repository:
+        type: string
+        required: true
+      app_bot_id:
+        type: string
+        required: true
       head_sha:
         type: string
         required: true
@@ -30,6 +36,8 @@ on:
         type: string
         default: build-test
     secrets:
+      ARTIFACT_BUCKET:
+        required: false
       REMOTE_CACHE_USERNAME:
         required: false
       REMOTE_CACHE_PASSWORD:
@@ -39,7 +47,7 @@ permissions:
   actions: read
 jobs:
   workloads:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == inputs.app_bot_id }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -47,7 +55,8 @@ jobs:
     uses: ./.github/workflows/build_and_test_ya.yaml
     with:
       app_managed: true
-      source_repository: ydb-platform/nbs
+      app_bot_id: ${{ inputs.app_bot_id }}
+      source_repository: ${{ inputs.source_repository }}
       source_ref: ${{ inputs.head_sha }}
       actions_checkout_ref: ${{ inputs.workflow_sha }}
       build_target: ${{ matrix.build_target }}
@@ -62,6 +71,7 @@ jobs:
       cache_update_build: false
       cache_update_tests: false
     secrets:
+      ARTIFACT_BUCKET: ${{ secrets.ARTIFACT_BUCKET }}
       REMOTE_CACHE_USERNAME: ${{ secrets.REMOTE_CACHE_USERNAME }}
       REMOTE_CACHE_PASSWORD: ${{ secrets.REMOTE_CACHE_PASSWORD }}
   receipt:

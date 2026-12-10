@@ -4,7 +4,7 @@ run-name: nbs-ci:${{ inputs.request_id }}
 on:
   workflow_dispatch:
     inputs:
-      request_id:
+      request_id: &required-string
         type: string
         required: true
       source_repository:
@@ -29,6 +29,26 @@ on:
         type: string
         required: true
 
+  workflow_call:
+    inputs:
+      request_id: *required-string
+      source_repository: *required-string
+      pr_number: *required-string
+      head_sha: *required-string
+      base_sha: *required-string
+      workflow_sha: *required-string
+      plan: *required-string
+      policy_digest: *required-string
+      app_bot_id: *required-string
+      allowed_source_repository: *required-string
+    secrets:
+      ARTIFACT_BUCKET:
+        required: false
+      NBS_CI_CACHE_READ_USERNAME:
+        required: false
+      NBS_CI_CACHE_READ_PASSWORD:
+        required: false
+
 permissions:
   contents: read
   actions: read
@@ -51,7 +71,7 @@ jobs:
     steps:
       - name: Require the configured App actor and a fresh run
         env:
-          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+          APP_BOT_ID: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
         run: |
           test -n "$APP_BOT_ID"
           test "$GITHUB_ACTOR_ID" = "$APP_BOT_ID"
@@ -64,7 +84,8 @@ jobs:
       - name: Validate the immutable execution plan
         id: plan
         env:
-          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+          APP_BOT_ID: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+          APP_SOURCE_REPOSITORY: ${{ inputs.allowed_source_repository || 'ydb-platform/nbs' }}
         run: python3 .github/scripts/app_ci.py
 
   build:
@@ -72,10 +93,13 @@ jobs:
     if: ${{ github.run_attempt == 1 && needs.preflight.outputs.build-test == 'true' }}
     uses: ./.github/workflows/nbs-app-build.yaml
     with:
+      source_repository: ${{ inputs.source_repository }}
+      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
       head_sha: ${{ inputs.head_sha }}
       workflow_sha: ${{ inputs.workflow_sha }}
       matrix: ${{ needs.preflight.outputs.matrix }}
     secrets:
+      ARTIFACT_BUCKET: ${{ secrets.ARTIFACT_BUCKET }}
       REMOTE_CACHE_USERNAME: ${{ secrets.NBS_CI_CACHE_READ_USERNAME }}
       REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
 
@@ -84,6 +108,8 @@ jobs:
     if: ${{ github.run_attempt == 1 && needs.preflight.outputs.pre-commit == 'true' }}
     uses: ./.github/workflows/nbs-app-pre-commit.yaml
     with:
+      source_repository: ${{ inputs.source_repository }}
+      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
       head_sha: ${{ inputs.head_sha }}
       base_sha: ${{ inputs.base_sha }}
 
@@ -92,11 +118,14 @@ jobs:
     if: ${{ github.run_attempt == 1 && needs.preflight.outputs.workflow-validation == 'true' }}
     uses: ./.github/workflows/nbs-app-validation.yaml
     with:
+      source_repository: ${{ inputs.source_repository }}
+      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
       head_sha: ${{ inputs.head_sha }}
       workflow_sha: ${{ inputs.workflow_sha }}
       matrix: ${{ needs.preflight.outputs.validation-matrix }}
       build_required: ${{ needs.preflight.outputs.build-test != 'true' }}
     secrets:
+      ARTIFACT_BUCKET: ${{ secrets.ARTIFACT_BUCKET }}
       REMOTE_CACHE_USERNAME: ${{ secrets.NBS_CI_CACHE_READ_USERNAME }}
       REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
 

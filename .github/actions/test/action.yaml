@@ -441,7 +441,7 @@ runs:
 
             echo "::group::s3-sync-logs"
             if [ "$SYNC_TO_S3" = "true" ]; then
-                aws s3 sync --acl public-read --follow-symlinks --no-progress "$RETRY_LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}${i}/"
+                bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress "$RETRY_LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}${i}/"
             fi
             echo "::endgroup::"
 
@@ -551,7 +551,7 @@ runs:
                 echo "::group::s3-sync-test-data"
                 if [ "$SYNC_TO_S3" = "true" ]; then
                     du -h "$TESTS_DATA_DIR/"
-                    aws s3 sync --acl public-read --follow-symlinks --no-progress "$TESTS_DATA_DIR/" "$S3_BUCKET_PATH/test_data/${COMPONENT_DIR}${i}/"
+                    bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress "$TESTS_DATA_DIR/" "$S3_BUCKET_PATH/test_data/${COMPONENT_DIR}${i}/"
                 fi
                 touch "$LOG_DIR/${i}_test_data_synced"
                 echo "::endgroup::"
@@ -674,13 +674,13 @@ runs:
             fi
 
             echo "::group::s3-sync"
-            aws s3 sync --acl public-read --follow-symlinks --no-progress \
+            bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress \
                 --exclude "*.trace-inputs.*.tar.gz.tmp" \
                 --exclude "*trace-inputs.files" \
                 "$ARTIFACTS_DIR/" \
                 "$S3_BUCKET_PATH/"
             if [ -n "${S3_REPORTS_BUCKET_PATH:-}" ]; then
-                aws s3 sync --acl public-read --follow-symlinks --no-progress \
+                bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress \
                     --exclude "*" \
                     --include "summary.json" \
                     --include "trace.html" \
@@ -734,7 +734,7 @@ runs:
       if: ${{ always() }}
       run: |
         echo "::group::dump-vm-artifacts"
-        aws s3 sync --acl public-read --follow-symlinks --no-progress "$LOG_DIR/system_logs/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}"
+        bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress "$LOG_DIR/system_logs/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}"
         echo "::endgroup::"
     - name: sync logs in case of cancel and additional debug info
       if: ${{ cancelled() }}
@@ -751,7 +751,7 @@ runs:
         perf report --stdio -i "${CANCEL_LOG_DIR}/perf.data" > "${CANCEL_LOG_DIR}/perf_report.log" 2>&1 || true
         perf script -i "${CANCEL_LOG_DIR}/perf.data" > "${CANCEL_LOG_DIR}/perf.out" 2>&1 || true
 
-        aws s3 sync --acl public-read --follow-symlinks --no-progress "$LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}" || true
+        bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress "$LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}" || true
 
         if [ ! -f "${LAST_STEP}_artifacts_synced" ]; then
             echo "Syncing artifacts dir"
@@ -765,7 +765,7 @@ runs:
                 done
                 echo "::endgroup::"
             fi
-            aws s3 sync --acl private --follow-symlinks --no-progress "$ARTIFACTS_DIR/" "$S3_BUCKET_PATH/artifacts/" || true
+            bash .github/scripts/sync_s3_artifacts.sh private --follow-symlinks --no-progress "$ARTIFACTS_DIR/" "$S3_BUCKET_PATH/artifacts/" || true
         fi
     - name: Finish with END_EXIT_CODE
       shell: bash --noprofile --norc -eo pipefail -x {0}
@@ -781,7 +781,7 @@ runs:
       shell: bash --noprofile --norc -eo pipefail -x {0}
       run: |
         echo "::group::s3-sync"
-        aws s3 sync --acl public-read --follow-symlinks --no-progress "$ARTIFACTS_DIR/test_reports/" "$S3_BUCKET_PATH/test_reports/"
+        bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress "$ARTIFACTS_DIR/test_reports/" "$S3_BUCKET_PATH/test_reports/"
         echo "::endgroup::"
     - name: Display links to s3 summary
       if: always()
@@ -871,7 +871,7 @@ runs:
         name: ya_s3_url_file
         path: /home/github/ya_s3_url.txt
     - name: Create directory listing on s3
-      if: always()
+      if: always() && env.S3_OBJECT_PREFIX == ''
       shell: bash --noprofile --norc -eo pipefail -x {0}
       run: |
         echo "::group::generate-listing"

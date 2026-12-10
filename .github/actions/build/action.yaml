@@ -397,13 +397,13 @@ runs:
       shell: bash
       run: |
         echo "::group::s3-sync"
-        aws s3 sync --acl public-read --no-progress \
+        bash .github/scripts/sync_s3_artifacts.sh public-read --no-progress \
             --exclude ".trace-inputs.*.tar.gz.tmp" \
             --exclude "trace-inputs.files" \
             "$TMP_DIR/" \
             "$S3_BUCKET_PATH/build_logs/${COMPONENT_DIR}"
         if [ -n "${S3_REPORTS_BUCKET_PATH:-}" ]; then
-            aws s3 sync --acl public-read --follow-symlinks --no-progress \
+            bash .github/scripts/sync_s3_artifacts.sh public-read --follow-symlinks --no-progress \
                 --exclude "*" \
                 --include "trace.html" \
                 --include "trace.manifest.json" \
@@ -414,7 +414,7 @@ runs:
         fi
         echo "::endgroup::"
     - name: Create directory listing on s3
-      if: always()
+      if: always() && env.S3_OBJECT_PREFIX == ''
       shell: bash
       run: |
         echo "::group::generate-listing"

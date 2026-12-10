@@ -17,6 +17,9 @@ inputs:
   folder_prefix:
     required: true
     description: "folder prefix"
+  object_prefix:
+    description: "Prefix for private artifacts scoped to a runner identity"
+    default: ""
   build_preset:
     required: true
     description: "build preset like relwithdebinfo"
@@ -47,6 +50,7 @@ runs:
         S3_BUCKET: ${{ inputs.s3_bucket }}
         S3_WEBSITE_SUFFIX: ${{ inputs.s3_website_suffix }}
         S3_FOLDER_PREFIX: ${{ inputs.folder_prefix }}
+        S3_OBJECT_PREFIX: ${{ inputs.object_prefix }}
         S3_REGION: ${{ inputs.s3_region }}
         BUILD_PRESET: ${{ inputs.build_preset }}
         TARGET_PLATFORM: ${{ inputs.target_platform }}
@@ -90,12 +94,21 @@ runs:
         if [ -z "$workflow_file" ]; then
             workflow_file="${GITHUB_WORKFLOW_NO_SPACES}"
         fi
-        reports_path="reports/${{ github.repository }}/${workflow_file}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/variants/${reports_platform}-${BUILD_PRESET}"
+        : "${S3_BUCKET:?An artifact bucket is required}"
+        if [ -n "$S3_OBJECT_PREFIX" ]; then
+            S3_ENDPOINT="${AWS_ENDPOINT_URL_S3:?The runner must provide an S3 endpoint}"
+            website_base="${S3_ENDPOINT}/${S3_BUCKET}"
+        else
+            website_base="https://${S3_BUCKET}.${S3_WEBSITE_SUFFIX}"
+        fi
+        artifact_path="${S3_OBJECT_PREFIX}${{ github.repository }}/${GITHUB_WORKFLOW_NO_SPACES}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/${S3_FOLDER_PREFIX}${folder}"
+        reports_path="${S3_OBJECT_PREFIX}reports/${{ github.repository }}/${workflow_file}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/variants/${reports_platform}-${BUILD_PRESET}"
         {
-            echo "S3_BUCKET_PATH=s3://${S3_BUCKET}/${{ github.repository }}/${GITHUB_WORKFLOW_NO_SPACES}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/${S3_FOLDER_PREFIX}${folder}"
-            echo "S3_URL_PREFIX=${S3_ENDPOINT}/${S3_BUCKET}/${{ github.repository }}/${GITHUB_WORKFLOW_NO_SPACES}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/${S3_FOLDER_PREFIX}${folder}"
-            echo "S3_WEBSITE_PREFIX=https://${S3_BUCKET}.${S3_WEBSITE_SUFFIX}/${{ github.repository }}/${GITHUB_WORKFLOW_NO_SPACES}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/${S3_FOLDER_PREFIX}${folder}"
+            echo "S3_BUCKET_PATH=s3://${S3_BUCKET}/${artifact_path}"
+            echo "S3_URL_PREFIX=${S3_ENDPOINT}/${S3_BUCKET}/${artifact_path}"
+            echo "S3_WEBSITE_PREFIX=${website_base}/${artifact_path}"
             echo "S3_REPORTS_BUCKET_PATH=s3://${S3_BUCKET}/${reports_path}"
-            echo "S3_REPORTS_WEBSITE_PREFIX=https://${S3_BUCKET}.${S3_WEBSITE_SUFFIX}/${reports_path}"
+            echo "S3_REPORTS_WEBSITE_PREFIX=${website_base}/${reports_path}"
             echo "S3_WEBSITE_SUFFIX=${S3_WEBSITE_SUFFIX}"
+            echo "S3_OBJECT_PREFIX=${S3_OBJECT_PREFIX}"
         } >> "$GITHUB_ENV"

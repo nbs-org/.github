@@ -17,6 +17,12 @@ on:
       - '.github/workflows/pre-commit.yaml'
   workflow_call:
     inputs:
+      source_repository:
+        type: string
+        required: true
+      app_bot_id:
+        type: string
+        required: true
       head_sha:
         type: string
         required: true
@@ -28,14 +34,14 @@ permissions:
 jobs:
   pre-commit:
     name: pre-commit
-    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == inputs.app_bot_id }}
     runs-on: light-x86_64-22.04
     timeout-minutes: 60
     steps:
       - run: test "$GITHUB_RUN_ATTEMPT" = 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ydb-platform/nbs
+          repository: ${{ inputs.source_repository }}
           ref: ${{ inputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
