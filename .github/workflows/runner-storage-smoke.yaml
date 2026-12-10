@@ -6,16 +6,22 @@ on:
         description: Scaleset artifact bucket
         required: true
         type: string
+      pool:
+        description: Runner pool to test
+        type: choice
+        options: [light, heavy]
+        default: light
 permissions: {}
 concurrency:
   group: runner-storage-smoke
   cancel-in-progress: false
 jobs:
   runner:
-    runs-on: light-x86_64-22.04
+    runs-on: ${{ format('{0}-x86_64-22.04', inputs.pool) }}
     timeout-minutes: 10
     env:
       CANARY_BUCKET: ${{ inputs.bucket }}
+      RUNNER_POOL: ${{ inputs.pool }}
     steps:
       - name: Verify per-runner object storage access
         shell: bash
@@ -23,7 +29,7 @@ jobs:
           set -euo pipefail
           test -r "$AWS_SHARED_CREDENTIALS_FILE"
           endpoint="$AWS_ENDPOINT_URL_S3"
-          object="light/smoke/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/result.txt"
+          object="$RUNNER_POOL/smoke/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/result.txt"
           printf '%s\n' 'Nebius runner storage smoke' > "$RUNNER_TEMP/canary.txt"
           version=$(aws --endpoint-url "$endpoint" s3api put-object \
             --bucket "$CANARY_BUCKET" --key "$object" --body "$RUNNER_TEMP/canary.txt" \
@@ -37,3 +43,18 @@ jobs:
           aws --endpoint-url "$endpoint" s3api get-object --bucket "$CANARY_BUCKET" \
             --key "$object" --version-id "$version" "$RUNNER_TEMP/download.txt" >/dev/null
           cmp "$RUNNER_TEMP/canary.txt" "$RUNNER_TEMP/download.txt"
+
+          case "$RUNNER_POOL" in
+            light) other_pool=heavy ;;
+            heavy) other_pool=light ;;
+          esac
+          denied_object="$other_pool/smoke/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT/denied.txt"
+          if denied_version=$(aws --endpoint-url "$endpoint" s3api put-object \
+            --bucket "$CANARY_BUCKET" --key "$denied_object" --body "$RUNNER_TEMP/canary.txt" \
+            --query VersionId --output text 2>"$RUNNER_TEMP/denied.log"); then
+            aws --endpoint-url "$endpoint" s3api delete-object --bucket "$CANARY_BUCKET" \
+              --key "$denied_object" --version-id "$denied_version" >/dev/null
+            echo "::error::Runner credentials could write to the other pool's prefix"
+            exit 1
+          fi
+          grep -q AccessDenied "$RUNNER_TEMP/denied.log"

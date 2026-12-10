@@ -70,14 +70,14 @@ jobs:
   smoke:
     name: integration-smoke
     needs: preflight
-    runs-on: light-x86_64-22.04
-    timeout-minutes: 10
+    runs-on: heavy-x86_64-22.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: nbs-org/nbs
           ref: ${{ inputs.head_sha }}
-          sparse-checkout: .nbs-integration-smoke
+          submodules: true
           persist-credentials: false
       - name: Verify the tested PR head
         env:
@@ -85,6 +85,24 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           test "$(cat .nbs-integration-smoke/probe.txt)" = "NBS integration smoke"
+      - name: Run Blockstore and storage unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./ya make -T --test-size=small --test-type=unittest \
+            --build=relwithdebinfo -j "$(nproc)" --link-threads=4 \
+            --junit "$RUNNER_TEMP/nbs-junit.xml" \
+            cloud/blockstore/libs/common/ut cloud/storage/core/libs/compression/ut
+          python3 - "$RUNNER_TEMP/nbs-junit.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          tests = list(ET.parse(sys.argv[1]).iter("testcase"))
+          executed = [test for test in tests if test.find("skipped") is None]
+          if not executed:
+              raise SystemExit("No unit tests executed")
+          print(f"Executed {len(executed)} unit tests")
+          PY
 
   result:
     name: app-result
