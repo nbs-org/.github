@@ -89,9 +89,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          output_dir="$RUNNER_TEMP/nbs-build"
+          mkdir -p "$output_dir"
           ./ya make -T --test-size=small --test-type=unittest \
             --build=relwithdebinfo -j "$(nproc)" --link-threads=4 \
-            --junit "$RUNNER_TEMP/nbs-junit.xml" \
+            --output "$output_dir" --junit "$RUNNER_TEMP/nbs-junit.xml" \
             cloud/blockstore/libs/common/ut cloud/storage/core/libs/compression/ut
           python3 - "$RUNNER_TEMP/nbs-junit.xml" <<'PY'
           import sys
