@@ -1,8 +1,8 @@
 packer {
   required_plugins {
     nebius = {
-      version = "= 0.0.8"
-      source  = "github.com/nebius/nebius"
+      version = "= 0.0.9"
+      source  = "github.com/nbs-org/nebius"
     }
   }
 }
@@ -89,6 +89,11 @@ variable "SUBNET_ID" {
   default = env("SUBNET_ID")
 }
 
+variable "BUILDER_SECURITY_GROUP_ID" {
+  type    = string
+  default = env("BUILDER_SECURITY_GROUP_ID")
+}
+
 variable "GITHUB_RUN_ID" {
   type    = string
   default = env("GITHUB_RUN_ID")
@@ -138,7 +143,8 @@ source "nebius-image" "ubuntu2204-nbs-github-ci" {
     family = "ubuntu22.04-driverless"
   }
   network {
-    subnet_id = var.SUBNET_ID
+    subnet_id          = var.SUBNET_ID
+    security_group_ids = var.BUILDER_SECURITY_GROUP_ID == "" ? [] : [var.BUILDER_SECURITY_GROUP_ID]
   }
   instance {
     platform = "cpu-d3"

@@ -44,12 +44,39 @@ jobs:
         with:
           version: 1.15.3
 
+      - name: Check out the Nebius Packer plugin fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: nbs-org/packer-plugin-nebius
+          ref: beea6b8cc610dca558ad63eef5f4b8d4b455eb45
+          path: packer-plugin-nebius
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: packer-plugin-nebius/go.mod
+          cache-dependency-path: packer-plugin-nebius/go.sum
+
+      - name: Install the Nebius Packer plugin fork
+        shell: bash
+        working-directory: packer-plugin-nebius
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          plugin="$RUNNER_TEMP/packer-plugin-nebius"
+          go build -trimpath \
+            -ldflags '-X github.com/hashicorp/packer-plugin-nebius/version.Version=0.0.9' \
+            -o "$plugin" .
+          packer plugins install --path "$plugin" github.com/nbs-org/nebius
+
       - name: Build and verify the Nebius image
         shell: bash
         working-directory: .github/packer
         env:
           PARENT_ID: ${{ secrets.NEBIUS_BUILDER_PROJECT_ID }}
           SUBNET_ID: ${{ secrets.NEBIUS_BUILDER_SUBNET_ID }}
+          BUILDER_SECURITY_GROUP_ID: ${{ secrets.NEBIUS_BUILDER_SECURITY_GROUP_ID }}
           RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
           RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
           OPERATOR_SSH_PUBLIC_KEY: ${{ secrets.OPERATOR_SSH_PUBLIC_KEY }}
