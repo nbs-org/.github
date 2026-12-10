@@ -91,7 +91,7 @@ jobs:
           set -euo pipefail
           output_dir="$RUNNER_TEMP/nbs-build"
           mkdir -p "$output_dir"
-          ./ya make -T --test-size=small --test-type=unittest \
+          ./ya make -T --run-tests --test-size=small --test-type=unittest \
             --build=relwithdebinfo -j "$(nproc)" --link-threads=4 \
             --output "$output_dir" --junit "$RUNNER_TEMP/nbs-junit.xml" \
             cloud/blockstore/libs/common/ut cloud/storage/core/libs/compression/ut
