@@ -5,7 +5,9 @@ on:
     secrets:
       ARTIFACT_BUCKET:
         required: false
-      NBS_FORK_ARTIFACT_BUCKET:
+      POOLED_HEAVY_AWS_KEY_ID:
+        required: false
+      POOLED_HEAVY_AWS_SECRET_KEY:
         required: false
       REMOTE_CACHE_USERNAME:
         required: false
@@ -14,7 +16,7 @@ on:
       NBS_READ_TOKEN:
         required: false
     inputs:
-      use_runner_artifacts:
+      publish_nightly_artifacts:
         type: boolean
         default: false
       app_managed:
@@ -105,7 +107,7 @@ on:
         description: "Per ya make test attempt timeout in minutes"
 
 env:
-  NBS_PRIVATE_S3: ${{ (inputs.use_runner_artifacts || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs')) && 'true' || 'false' }}
+  NBS_PRIVATE_S3: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && 'true' || 'false' }}
   NBS_SOURCE_REPOSITORY: ${{ inputs.source_repository }}
   NBS_SOURCE_SHA: ${{ inputs.source_ref }}
   GIT_CONFIG_COUNT: "1"
@@ -117,6 +119,7 @@ jobs:
     if: ${{ !inputs.app_managed || (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && format('{0}', github.actor_id) == (inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID)) }}
     name: Build and test [build_preset=${{ inputs.build_preset }} component=${{ inputs.component == '' && 'all' || inputs.component }} target_platform=${{ inputs.target_platform == '' && 'native' || inputs.target_platform }}]
     runs-on: heavy-x86_64-22.04
+    environment: ${{ inputs.publish_nightly_artifacts && 'nightly-artifacts' || '' }}
     timeout-minutes: 480
     outputs:
       # outcome failure and test_failed is null -> vm is broken
@@ -178,9 +181,14 @@ jobs:
     - name: Prepare AWS CLI
       uses: ./.github/actions/s3cmd
       with:
-        s3_bucket: ${{ (inputs.use_runner_artifacts && secrets.NBS_FORK_ARTIFACT_BUCKET) || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
+        s3_bucket: >-
+          ${{ (env.NBS_PRIVATE_S3 == 'true' && secrets.ARTIFACT_BUCKET)
+          || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
         s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
         s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
+        use_upload_credentials: ${{ inputs.publish_nightly_artifacts }}
+        s3_key_id: ${{ inputs.publish_nightly_artifacts && secrets.POOLED_HEAVY_AWS_KEY_ID || '' }}
+        s3_key_secret: ${{ inputs.publish_nightly_artifacts && secrets.POOLED_HEAVY_AWS_SECRET_KEY || '' }}
         folder_prefix: nebius-
         object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
         build_preset: ${{ inputs.build_preset }}
@@ -283,6 +291,7 @@ jobs:
   test-retry:
     name: Retry tests [build_preset=${{ inputs.build_preset }} component=${{ inputs.component == '' && 'all' || inputs.component }} target_platform=${{ inputs.target_platform == '' && 'native' || inputs.target_platform }}]
     runs-on: heavy-x86_64-22.04
+    environment: ${{ inputs.publish_nightly_artifacts && 'nightly-artifacts' || '' }}
     timeout-minutes: 480
     needs:
       - build-and-test
@@ -342,9 +351,14 @@ jobs:
       - name: Prepare AWS CLI
         uses: ./.github/actions/s3cmd
         with:
-          s3_bucket: ${{ (inputs.use_runner_artifacts && secrets.NBS_FORK_ARTIFACT_BUCKET) || (inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && secrets.ARTIFACT_BUCKET) || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
+          s3_bucket: >-
+            ${{ (env.NBS_PRIVATE_S3 == 'true' && secrets.ARTIFACT_BUCKET)
+            || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
           s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
           s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
+          use_upload_credentials: ${{ inputs.publish_nightly_artifacts }}
+          s3_key_id: ${{ inputs.publish_nightly_artifacts && secrets.POOLED_HEAVY_AWS_KEY_ID || '' }}
+          s3_key_secret: ${{ inputs.publish_nightly_artifacts && secrets.POOLED_HEAVY_AWS_SECRET_KEY || '' }}
           folder_prefix: nebius-
           object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
           build_preset: ${{ inputs.build_preset }}

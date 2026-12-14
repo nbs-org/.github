@@ -30,7 +30,7 @@ jobs:
     secrets: inherit
     with:
       allow_split_workload: false
-      use_runner_artifacts: true
+      publish_nightly_artifacts: true
       build_target: 'cloud/blockstore/apps/,cloud/filestore/apps/,cloud/storage/,cloud/fastshard/'
       test_target: 'cloud/blockstore/,cloud/filestore/,cloud/storage/,cloud/fastshard/'
       test_type: "unittest,clang_tidy,gtest,py3test,py2test,pytest"

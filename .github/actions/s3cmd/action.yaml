@@ -14,6 +14,15 @@ inputs:
     required: false
     description: "s3 region"
     default: ""
+  use_upload_credentials:
+    description: "Use the dedicated nightly artifact uploader"
+    default: "false"
+  s3_key_id:
+    description: "Access key ID of the dedicated uploader"
+    default: ""
+  s3_key_secret:
+    description: "Secret access key of the dedicated uploader"
+    default: ""
   folder_prefix:
     required: true
     description: "folder prefix"
@@ -35,7 +44,22 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Verify image-provided AWS CLI and provisioned credentials
+    - name: Configure the nightly artifact uploader
+      if: inputs.use_upload_credentials == 'true'
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        S3_KEY_ID: ${{ inputs.s3_key_id }}
+        S3_KEY_SECRET: ${{ inputs.s3_key_secret }}
+      run: |
+        if [[ ! "$S3_KEY_ID" =~ ^[[:alnum:]_+=/-]+$ || ! "$S3_KEY_SECRET" =~ ^[[:alnum:]_+=/-]+$ ]]; then
+            echo "::error::Configure the S3 publisher credentials in the nightly-artifacts environment." >&2
+            exit 1
+        fi
+        credentials=$(mktemp "$RUNNER_TEMP/nightly-s3.XXXXXX")
+        printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\n' \
+            "$S3_KEY_ID" "$S3_KEY_SECRET" > "$credentials"
+        echo "AWS_SHARED_CREDENTIALS_FILE=$credentials" >> "$GITHUB_ENV"
+    - name: Verify image-provided AWS CLI and upload credentials
       shell: bash --noprofile --norc -euo pipefail {0}
       env:
         S3_ENDPOINT: ${{ inputs.s3_endpoint }}
@@ -95,10 +119,14 @@ runs:
             workflow_file="${GITHUB_WORKFLOW_NO_SPACES}"
         fi
         : "${S3_BUCKET:?An artifact bucket is required}"
+        public_acl=
+        private_acl=
         if [ -n "$S3_OBJECT_PREFIX" ]; then
             S3_ENDPOINT="${AWS_ENDPOINT_URL_S3:?The runner must provide an S3 endpoint}"
             website_base="${S3_ENDPOINT}/${S3_BUCKET}"
         else
+            public_acl=public-read
+            private_acl=private
             website_base="https://${S3_BUCKET}.${S3_WEBSITE_SUFFIX}"
         fi
         artifact_path="${S3_OBJECT_PREFIX}${{ github.repository }}/${GITHUB_WORKFLOW_NO_SPACES}/${{ github.run_id }}/${{ github.run_attempt || '1' }}/${S3_FOLDER_PREFIX}${folder}"
@@ -111,4 +139,6 @@ runs:
             echo "S3_REPORTS_WEBSITE_PREFIX=${website_base}/${reports_path}"
             echo "S3_WEBSITE_SUFFIX=${S3_WEBSITE_SUFFIX}"
             echo "S3_OBJECT_PREFIX=${S3_OBJECT_PREFIX}"
+            echo "S3_PUBLIC_ACL=${public_acl}"
+            echo "S3_PRIVATE_ACL=${private_acl}"
         } >> "$GITHUB_ENV"
