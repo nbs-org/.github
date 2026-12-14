@@ -14,15 +14,6 @@ inputs:
     required: false
     description: "s3 region"
     default: ""
-  use_upload_credentials:
-    description: "Use the dedicated nightly artifact uploader"
-    default: "false"
-  s3_key_id:
-    description: "Access key ID of the dedicated uploader"
-    default: ""
-  s3_key_secret:
-    description: "Secret access key of the dedicated uploader"
-    default: ""
   folder_prefix:
     required: true
     description: "folder prefix"
@@ -44,22 +35,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Configure the nightly artifact uploader
-      if: inputs.use_upload_credentials == 'true'
-      shell: bash --noprofile --norc -euo pipefail {0}
-      env:
-        S3_KEY_ID: ${{ inputs.s3_key_id }}
-        S3_KEY_SECRET: ${{ inputs.s3_key_secret }}
-      run: |
-        if [[ ! "$S3_KEY_ID" =~ ^[[:alnum:]_+=/-]+$ || ! "$S3_KEY_SECRET" =~ ^[[:alnum:]_+=/-]+$ ]]; then
-            echo "::error::Configure the S3 publisher credentials in the nightly-artifacts environment." >&2
-            exit 1
-        fi
-        credentials=$(mktemp "$RUNNER_TEMP/nightly-s3.XXXXXX")
-        printf '[default]\naws_access_key_id = %s\naws_secret_access_key = %s\n' \
-            "$S3_KEY_ID" "$S3_KEY_SECRET" > "$credentials"
-        echo "AWS_SHARED_CREDENTIALS_FILE=$credentials" >> "$GITHUB_ENV"
-    - name: Verify image-provided AWS CLI and upload credentials
+    - name: Verify image-provided AWS CLI and provisioned credentials
       shell: bash --noprofile --norc -euo pipefail {0}
       env:
         S3_ENDPOINT: ${{ inputs.s3_endpoint }}
