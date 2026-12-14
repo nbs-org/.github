@@ -65,7 +65,6 @@ cleanup_build() {
     done
 }
 
-packer init github-runner.pkr.hcl
 refresh_github_oidc_token
 NEBIUS_IAM_TOKEN=$(nebius_cli iam get-access-token)
 test -n "$NEBIUS_IAM_TOKEN"
