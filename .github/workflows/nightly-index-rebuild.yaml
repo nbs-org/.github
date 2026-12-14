@@ -17,7 +17,8 @@ env:
 jobs:
   index:
     name: Rebuild index files
-    runs-on: heavy-x86_64-22.04
+    if: ${{ github.repository != 'nbs-org/.github' || github.ref == 'refs/heads/main' }}
+    runs-on: ${{ github.repository == 'nbs-org/.github' && 'artifact-cleanup-x86_64-22.04' || 'heavy-x86_64-22.04' }}
     steps:
     - name: Checkout PR
       uses: actions/checkout@v7
@@ -37,6 +38,9 @@ jobs:
         s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
         folder_prefix: nebius-
         build_preset: "release"
+    - name: Install index rebuild dependencies
+      shell: bash
+      run: python3 -m pip install -r .github/scripts/requirements.txt
     - name: Create indices for main repo
       if: ${{ github.repository == 'ydb-platform/nbs'}}
       shell: bash
