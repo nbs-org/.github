@@ -176,8 +176,6 @@ jobs:
         folder_prefix: nebius-
         build_preset: ${{ inputs.build_preset }}
         target_platform: ${{ inputs.target_platform }}
-        private_artifacts: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' }}
-        private_bucket: ${{ vars.NBS_FORK_ARTIFACT_BUCKET }}
         install: false
 
     - name: Build
@@ -341,8 +339,6 @@ jobs:
           folder_prefix: nebius-
           build_preset: ${{ inputs.build_preset }}
           target_platform: ${{ inputs.target_platform }}
-          private_artifacts: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' }}
-          private_bucket: ${{ vars.NBS_FORK_ARTIFACT_BUCKET }}
           install: false
       - name: Run tests
         uses: ./.github/actions/test

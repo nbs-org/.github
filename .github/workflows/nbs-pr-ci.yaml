@@ -126,7 +126,7 @@ jobs:
       REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
 
   result:
-    name: app-result
+    name: PR CI result
     needs: [preflight, build, pre-commit, validation]
     if: ${{ always() && github.run_attempt == 1 }}
     runs-on: light-x86_64-22.04
@@ -142,6 +142,10 @@ jobs:
           VALIDATION_SELECTED: ${{ needs.preflight.outputs.workflow-validation }}
           VALIDATION_RESULT: ${{ needs.validation.result }}
         run: |
+          printf 'PR setup: %s\n' "$PREFLIGHT"
+          if [ "$BUILD_SELECTED" = true ]; then printf 'Build and test: %s\n' "$BUILD_RESULT"; fi
+          if [ "$PRE_COMMIT_SELECTED" = true ]; then printf 'Pre-commit: %s\n' "$PRE_COMMIT_RESULT"; fi
+          if [ "$VALIDATION_SELECTED" = true ]; then printf 'Workflow validation: %s\n' "$VALIDATION_RESULT"; fi
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$PREFLIGHT" = success
           if [ "$BUILD_SELECTED" = true ]; then test "$BUILD_RESULT" = success; fi

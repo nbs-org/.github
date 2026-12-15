@@ -17,10 +17,7 @@ reports bucket and updates its comment on the source PR. The report metadata
 identifies the Actions job that produced it, including when a node retry reuses
 the original S3 directory. Bucket and endpoint settings come from
 `POOLED_HEAVY_AWS_BUCKET`, `POOLED_HEAVY_AWS_ENDPOINT`, and
-`POOLED_HEAVY_AWS_WEBSITE_SUFFIX`. For the App-managed test fork, the regular
-HTML and JSON test summaries go to the public bucket under the repository
-path. `NBS_FORK_ARTIFACT_BUCKET` names the private bucket used for the other
-artifacts.
+`POOLED_HEAVY_AWS_WEBSITE_SUFFIX`.
 
 ## Static execution traces
 

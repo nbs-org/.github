@@ -34,7 +34,7 @@ on:
         required: true
       receipt_name:
         type: string
-        default: build-test
+        default: Build and test result
     secrets:
       REMOTE_CACHE_USERNAME:
         required: false
@@ -78,6 +78,9 @@ jobs:
     runs-on: light-x86_64-22.04
     timeout-minutes: 5
     steps:
-      - env:
+      - name: Report the build and test matrix result
+        env:
           WORKLOAD_RESULT: ${{ needs.workloads.result }}
-        run: test "$WORKLOAD_RESULT" = success
+        run: |
+          printf 'Build and test matrix: %s\n' "$WORKLOAD_RESULT"
+          test "$WORKLOAD_RESULT" = success

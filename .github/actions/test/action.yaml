@@ -441,7 +441,7 @@ runs:
 
             echo "::group::s3-sync-logs"
             if [ "$SYNC_TO_S3" = "true" ]; then
-                aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress "$RETRY_LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}${i}/"
+                aws s3 sync --acl public-read --follow-symlinks --no-progress "$RETRY_LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}${i}/"
             fi
             echo "::endgroup::"
 
@@ -551,7 +551,7 @@ runs:
                 echo "::group::s3-sync-test-data"
                 if [ "$SYNC_TO_S3" = "true" ]; then
                     du -h "$TESTS_DATA_DIR/"
-                    aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress "$TESTS_DATA_DIR/" "$S3_BUCKET_PATH/test_data/${COMPONENT_DIR}${i}/"
+                    aws s3 sync --acl public-read --follow-symlinks --no-progress "$TESTS_DATA_DIR/" "$S3_BUCKET_PATH/test_data/${COMPONENT_DIR}${i}/"
                 fi
                 touch "$LOG_DIR/${i}_test_data_synced"
                 echo "::endgroup::"
@@ -612,7 +612,7 @@ runs:
                 python3 -m scripts.tests.generate_summary \
                 --summary-out-path "$ARTIFACTS_DIR/summary/${COMPONENT_DIR}${i}/" \
                 --summary-out-env-path "$SUMMARY_OUT_ENV_PATH" \
-                --summary-url-prefix "${S3_SUMMARY_WEBSITE_PREFIX:-$S3_WEBSITE_PREFIX}/summary/${COMPONENT_DIR}${i}/" \
+                --summary-url-prefix "$S3_WEBSITE_PREFIX/summary/${COMPONENT_DIR}${i}/" \
                 --build-preset "${platform_name}-${BUILD_PRESET}" \
                 --workload-status in_progress \
                 --component "${COMPONENT:-all}" \
@@ -674,23 +674,13 @@ runs:
             fi
 
             echo "::group::s3-sync"
-            private_excludes=()
-            if [ -n "${S3_PUBLIC_SUMMARY_PATH:-}" ]; then
-                private_excludes=(--exclude "summary/*/summary.json" --exclude "summary/*/ya-test.html")
-            fi
-            aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress \
+            aws s3 sync --acl public-read --follow-symlinks --no-progress \
                 --exclude "*.trace-inputs.*.tar.gz.tmp" \
                 --exclude "*trace-inputs.files" \
-                "${private_excludes[@]}" \
                 "$ARTIFACTS_DIR/" \
                 "$S3_BUCKET_PATH/"
-            if [ -n "${S3_PUBLIC_SUMMARY_PATH:-}" ]; then
-                aws s3 sync --acl public-read --no-follow-symlinks --no-progress \
-                    --exclude "*" --include "summary.json" --include "ya-test.html" \
-                    "$REPORT_DIR/" "$S3_PUBLIC_SUMMARY_PATH/summary/${COMPONENT_DIR}${i}/"
-            fi
             if [ -n "${S3_REPORTS_BUCKET_PATH:-}" ]; then
-                aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress \
+                aws s3 sync --acl public-read --follow-symlinks --no-progress \
                     --exclude "*" \
                     --include "summary.json" \
                     --include "trace.html" \
@@ -744,7 +734,7 @@ runs:
       if: ${{ always() }}
       run: |
         echo "::group::dump-vm-artifacts"
-        aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress "$LOG_DIR/system_logs/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}"
+        aws s3 sync --acl public-read --follow-symlinks --no-progress "$LOG_DIR/system_logs/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}"
         echo "::endgroup::"
     - name: sync logs in case of cancel and additional debug info
       if: ${{ cancelled() }}
@@ -761,7 +751,7 @@ runs:
         perf report --stdio -i "${CANCEL_LOG_DIR}/perf.data" > "${CANCEL_LOG_DIR}/perf_report.log" 2>&1 || true
         perf script -i "${CANCEL_LOG_DIR}/perf.data" > "${CANCEL_LOG_DIR}/perf.out" 2>&1 || true
 
-        aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress "$LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}" || true
+        aws s3 sync --acl public-read --follow-symlinks --no-progress "$LOG_DIR/" "$S3_BUCKET_PATH/test_logs/${COMPONENT_DIR}" || true
 
         if [ ! -f "${LAST_STEP}_artifacts_synced" ]; then
             echo "Syncing artifacts dir"
@@ -775,7 +765,7 @@ runs:
                 done
                 echo "::endgroup::"
             fi
-            aws s3 sync ${S3_PRIVATE_ACL:+--acl "$S3_PRIVATE_ACL"} --follow-symlinks --no-progress "$ARTIFACTS_DIR/" "$S3_BUCKET_PATH/artifacts/" || true
+            aws s3 sync --acl private --follow-symlinks --no-progress "$ARTIFACTS_DIR/" "$S3_BUCKET_PATH/artifacts/" || true
         fi
     - name: Finish with END_EXIT_CODE
       shell: bash --noprofile --norc -eo pipefail -x {0}
@@ -791,7 +781,7 @@ runs:
       shell: bash --noprofile --norc -eo pipefail -x {0}
       run: |
         echo "::group::s3-sync"
-        aws s3 sync ${S3_PUBLIC_ACL:+--acl "$S3_PUBLIC_ACL"} --follow-symlinks --no-progress "$ARTIFACTS_DIR/test_reports/" "$S3_BUCKET_PATH/test_reports/"
+        aws s3 sync --acl public-read --follow-symlinks --no-progress "$ARTIFACTS_DIR/test_reports/" "$S3_BUCKET_PATH/test_reports/"
         echo "::endgroup::"
     - name: Display links to s3 summary
       if: always()
@@ -799,7 +789,7 @@ runs:
       run: |
         echo "::group::s3-report-links"
         for i in $(seq 1 $LAST_STEP); do
-            echo "${S3_SUMMARY_WEBSITE_PREFIX:-$S3_WEBSITE_PREFIX}/summary/${COMPONENT_DIR}${i}/ya-test.html"
+            echo "$S3_WEBSITE_PREFIX/summary/${COMPONENT_DIR}${i}/ya-test.html"
         done
         echo "::endgroup::"
     - name: upload ya dir to s3 on success
@@ -880,7 +870,7 @@ runs:
         name: ya_s3_url_file
         path: /home/github/ya_s3_url.txt
     - name: Create directory listing on s3
-      if: always() && env.S3_PUBLIC_ACL == 'public-read'
+      if: always()
       shell: bash --noprofile --norc -eo pipefail -x {0}
       run: |
         echo "::group::generate-listing"
