@@ -22,6 +22,9 @@ on:
       source_ref:
         type: string
         required: true
+      rebase_base_sha:
+        type: string
+        default: ""
       source_repository:
         type: string
         required: true
@@ -130,6 +133,17 @@ jobs:
         persist-credentials: false
         submodules: true
         clean: true
+        fetch-depth: ${{ (!inputs.app_managed || inputs.rebase_base_sha == '') && 1 || 0 }}
+    - &rebase-pr
+      name: Rebase PR onto the approved base
+      if: inputs.app_managed && inputs.rebase_base_sha != ''
+      shell: bash
+      env:
+        APPROVED_BASE_SHA: ${{ inputs.rebase_base_sha }}
+      run: |
+        git -c user.email=robot-nbs@nebius.com -c user.name="Robot NBS" -c rebase.updateRefs=false \
+          rebase --no-fork-point "$APPROVED_BASE_SHA"
+        git submodule update --init --recursive
     - name: Remove any source-provided helper checkout path
       run: rm -rf -- trusted-actions
     - name: Checkout workflow actions
@@ -293,6 +307,8 @@ jobs:
           persist-credentials: false
           submodules: true
           clean: true
+          fetch-depth: ${{ (!inputs.app_managed || inputs.rebase_base_sha == '') && 1 || 0 }}
+      - *rebase-pr
       - name: Remove any source-provided helper checkout path
         run: rm -rf -- trusted-actions
       - name: Checkout workflow actions

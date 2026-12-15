@@ -56,6 +56,7 @@ jobs:
       app_bot_id: ${{ inputs.app_bot_id }}
       source_repository: ${{ inputs.source_repository }}
       source_ref: ${{ inputs.head_sha }}
+      rebase_base_sha: ${{ matrix.rebase_base_sha }}
       actions_checkout_ref: ${{ inputs.workflow_sha }}
       build_target: ${{ matrix.build_target }}
       test_target: ${{ matrix.test_target }}

@@ -44,7 +44,8 @@ def dispatch():
 def test_app_plan_preserves_standard_sanitizer_and_arm_workloads():
     event, env = dispatch()
     plan = APP.validate(event, env)
-    rows = APP.matrix(plan)["include"]
+    rows = APP.matrix(plan, event["inputs"]["base_sha"])["include"]
+    assert all(row["rebase_base_sha"] == "" for row in rows)
     assert len(rows) == 3
     assert rows[0]["build_target"] == "cloud/blockstore/apps/,cloud/tasks/"
     assert rows[0]["number_of_retries"] == "3"
@@ -103,6 +104,8 @@ def test_dispatch_uses_only_the_workflow_configured_source(allowed, requested, a
         {"profiles": ["build-test", "build-test"]},
         {"sanitizers": ["asan", "asan"]},
         {"arm64": "true"},
+        {"rebase": "true"},
+        {"rebase_base_sha": "f" * 40},
         {"large_tests": 1},
         {"shell": "echo command"},
     ],
@@ -120,7 +123,18 @@ def test_matrix_bound_and_empty_sanitizer_targets():
     event, env = dispatch()
     plan = APP.validate(event, env)
     plan.update(components=[], sanitizers=["asan", "tsan", "msan", "ubsan"])
-    assert len(APP.matrix(plan)["include"]) == 6
+    assert len(APP.matrix(plan, event["inputs"]["base_sha"])["include"]) == 6
     tasks = copy.deepcopy(plan)
     tasks["components"] = ["tasks"]
-    assert len(APP.matrix(tasks)["include"]) == 2
+    assert len(APP.matrix(tasks, event["inputs"]["base_sha"])["include"]) == 2
+
+
+def test_rebase_uses_the_approved_base_for_every_workload():
+    event, env = dispatch()
+    plan = json.loads(event["inputs"]["plan"])
+    plan["rebase"] = True
+    event["inputs"]["plan"] = json.dumps(plan)
+    plan = APP.validate(event, env)
+    rows = APP.matrix(plan, event["inputs"]["base_sha"])["include"]
+    assert len(rows) == 3
+    assert {row["rebase_base_sha"] for row in rows} == {event["inputs"]["base_sha"]}

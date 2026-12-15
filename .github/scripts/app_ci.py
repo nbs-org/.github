@@ -59,7 +59,7 @@ def validate(event, env):
     if len(inputs["plan"].encode()) > 4096:
         raise ValueError("plan too large")
     plan = json.loads(inputs["plan"])
-    if not isinstance(plan, dict) or set(plan) != {
+    if not isinstance(plan, dict) or plan.keys() - {"rebase"} != {
         "profiles",
         "components",
         "sanitizers",
@@ -81,12 +81,13 @@ def validate(event, env):
         not plan["profiles"]
         or type(plan["large_tests"]) is not bool
         or type(plan["arm64"]) is not bool
+        or type(plan.get("rebase", False)) is not bool
     ):
         raise ValueError("invalid plan options")
     return plan
 
 
-def matrix(plan):
+def matrix(plan, base_sha):
     components = plan["components"] or list(COMPONENTS)
 
     def row(selected, sanitizer="", arm=False):
@@ -101,6 +102,7 @@ def matrix(plan):
             "number_of_retries": "1" if sanitizer or arm else "3",
             "run_tests": not arm,
             "target_platform": "default-linux-armv9a_grace" if arm else "",
+            "rebase_base_sha": base_sha if plan.get("rebase", False) else "",
         }
 
     rows = [row(components)]
@@ -118,9 +120,12 @@ def main():
     with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as stream:
         event = json.load(stream)
     plan = validate(event, os.environ)
+    base_sha = event["inputs"]["base_sha"]
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-        output.write("matrix=" + json.dumps(matrix(plan), separators=(",", ":")) + "\n")
-        validation_matrix = matrix(plan)
+        output.write(
+            "matrix=" + json.dumps(matrix(plan, base_sha), separators=(",", ":")) + "\n"
+        )
+        validation_matrix = matrix(plan, base_sha)
         if not plan["large_tests"]:
             for row in validation_matrix["include"]:
                 row["test_size"] = "small"

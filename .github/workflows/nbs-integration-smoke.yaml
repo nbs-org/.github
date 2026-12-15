@@ -1,5 +1,5 @@
 name: NBS PR CI
-run-name: nbs-ci:${{ inputs.request_id }}
+run-name: "nbs-ci:${{ inputs.source_repository }}#${{ inputs.pr_number }}:${{ inputs.request_id }}"
 
 on:
   workflow_dispatch:
