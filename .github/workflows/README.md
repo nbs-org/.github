@@ -12,11 +12,15 @@ find .github/workflows .github/actions -type f \( -iname \*.yaml -o -iname \*.ym
 
 ## App-managed PR status
 
-App-managed build and test jobs upload `nbs-pr-plaque-<run-attempt>-<check-run-id>`
-with one numbered JSON file per ya test attempt. These files carry status
-counts, duration, exit code, and aggregate build failures. The GitHub App reads
-them from the central run and updates its comment on the source PR. Full test
-and trace reports continue to use the job's S3 storage.
+The GitHub App reads the existing per-attempt `summary.json` from the public
+reports bucket and updates its comment on the source PR. The report metadata
+identifies the Actions job that produced it, including when a node retry reuses
+the original S3 directory. Bucket and endpoint settings come from
+`POOLED_HEAVY_AWS_BUCKET`, `POOLED_HEAVY_AWS_ENDPOINT`, and
+`POOLED_HEAVY_AWS_WEBSITE_SUFFIX`. For the App-managed test fork, the regular
+HTML and JSON test summaries go to the public bucket under the repository
+path. `NBS_FORK_ARTIFACT_BUCKET` names the private bucket used for the other
+artifacts.
 
 ## Static execution traces
 

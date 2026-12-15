@@ -20,6 +20,7 @@ def test_publication_failure_keeps_local_reports(
     write_junit_xml(xml_path, mk_testcase(failure="Test failed"))
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("BUILD_FAILED_COUNT", "0")
+    monkeypatch.setenv("GITHUB_JOB_ID", "1001")
     for name in (
         "github_client_from_env",
         "load_github_event",
@@ -37,11 +38,15 @@ def test_publication_failure_keeps_local_reports(
         summary_out_env_path=str(tmp_path / "summary.md"),
         summary_url_prefix="https://reports/",
         test_exit_code=124,
+        test_time="45",
     )
 
     assert (tmp_path / "tests.html").is_file()
     assert (tmp_path / "summary.md").is_file()
     summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["job_id"] == 1001
+    assert summary["elapsed_seconds"] == 45
+    assert summary["exit_code"] == 124
     assert summary["reports"][0]["counts"]["FAIL"] == 1
     assert "::warning::PR status publication failed" in capsys.readouterr().out
     if failure_point == "update_pr_comment":
@@ -58,42 +63,6 @@ def test_local_report_failure_is_not_suppressed(tmp_path, mk_testcase, write_jun
             summary_out_env_path=str(tmp_path),
             summary_url_prefix="https://reports/",
         )
-
-
-def test_dispatch_produces_compact_attempt_counts(
-    tmp_path, monkeypatch, mk_testcase, write_junit_xml
-):
-    reports = tmp_path / "artifact"
-    reports.mkdir()
-    xml_path = tmp_path / "junit.xml"
-    write_junit_xml(
-        xml_path,
-        mk_testcase(name="private_test_name"),
-        mk_testcase(name="other_test", failure="failed"),
-    )
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
-    monkeypatch.setenv("NBS_PR_PLAQUE_DIR", str(reports))
-    monkeypatch.setenv("BUILD_FAILED_COUNT", "0")
-
-    gs.generate_and_publish_summary(
-        [("Tests", "ya-test.html", str(xml_path))],
-        summary_out_path=str(tmp_path),
-        summary_out_env_path=str(tmp_path / "summary.md"),
-        summary_url_prefix="https://reports/",
-        test_iteration=1,
-        test_time="45",
-        test_exit_code=1,
-    )
-
-    assert json.loads((reports / "2.json").read_text()) == {
-        "version": 1,
-        "attempt": 2,
-        "elapsed_seconds": 45,
-        "exit_code": 1,
-        "build_failed_count": 0,
-        "total": 2,
-        "counts": {"PASS": 1, "ERROR": 0, "FAIL": 1, "FAIL_BUILD": 0, "SKIP": 0, "MUTE": 0},
-    }
 
 
 def test_from_junit_marks_fail_build_timeout_and_logs_directory(mk_testcase) -> None:

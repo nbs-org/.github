@@ -472,11 +472,18 @@ def write_summary_json(
     summary: TestSummary,
     summary_out_folder: str,
     build_failed_count: int = 0,
+    *,
+    job_id: int | None = None,
+    elapsed_seconds: int | None = None,
+    exit_code: int | None = None,
 ) -> None:
     payload = {
         "schema": SUMMARY_JSON_SCHEMA,
         "schema_version": SUMMARY_JSON_SCHEMA_VERSION,
         "aggregate_build_failed_count": build_failed_count,
+        "job_id": job_id,
+        "elapsed_seconds": elapsed_seconds,
+        "exit_code": exit_code,
         "reports": [
             {
                 "title": line.title,
@@ -509,34 +516,6 @@ def write_summary_json(
 
     with open(os.path.join(summary_out_folder, "summary.json"), "w") as fp:
         json.dump(payload, fp, separators=(",", ":"), allow_nan=False)
-
-
-def write_pr_plaque_counts(
-    folder: Path,
-    summary: TestSummary,
-    iteration: int,
-    elapsed: str,
-    exit_code: int | None,
-    build_failed_count: int,
-) -> None:
-    if len(summary.lines) != 1:
-        raise ValueError("PR plaque requires one test summary per attempt")
-    line = summary.lines[0]
-    payload = {
-        "version": 1,
-        "attempt": iteration + 1,
-        "elapsed_seconds": int(elapsed),
-        "exit_code": exit_code,
-        "build_failed_count": build_failed_count,
-        "total": line.test_count,
-        "counts": {
-            status.name: line.count(status)
-            for status in TestStatus.summary_table_order()
-        },
-    }
-    (folder / f"{iteration + 1}.json").write_text(
-        json.dumps(payload, separators=(",", ":")), encoding="utf-8"
-    )
 
 
 def gen_summary(
@@ -1538,27 +1517,15 @@ def generate_and_publish_summary(
             summary,
             summary_out_env_path,
         )
-        build_failed_count = get_build_failed_count()
+        job_id = os.environ.get("GITHUB_JOB_ID", "")
         write_summary_json(
             summary,
             summary_out_path,
-            build_failed_count=build_failed_count,
+            build_failed_count=get_build_failed_count(),
+            job_id=int(job_id) if job_id.isdecimal() else None,
+            elapsed_seconds=int(test_time) if test_time.isdecimal() else None,
+            exit_code=test_exit_code,
         )
-        if plaque_dir := os.environ.get("NBS_PR_PLAQUE_DIR"):
-            try:
-                write_pr_plaque_counts(
-                    Path(plaque_dir),
-                    summary,
-                    test_iteration,
-                    test_time,
-                    test_exit_code,
-                    build_failed_count,
-                )
-            except (OSError, ValueError):
-                LOGGER.warning("Could not write PR plaque test counts")
-    elif not update_workload_status_only:
-        LOGGER.error("No summary inputs provided")
-        raise SystemExit(-1)
 
     if os.environ.get("GITHUB_EVENT_NAME") not in (
         "pull_request",

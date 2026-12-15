@@ -48,5 +48,3 @@ jobs:
       policy_digest: ${{ inputs.policy_digest }}
       app_bot_id: "366981846"
       allowed_source_repository: nbs-org/nbs
-    secrets:
-      ARTIFACT_BUCKET: ${{ secrets.NBS_FORK_ARTIFACT_BUCKET }}

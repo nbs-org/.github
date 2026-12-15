@@ -3,8 +3,6 @@ name: Build and test (ya)
 on:
   workflow_call:
     secrets:
-      ARTIFACT_BUCKET:
-        required: false
       REMOTE_CACHE_USERNAME:
         required: false
       REMOTE_CACHE_PASSWORD:
@@ -100,7 +98,6 @@ on:
         description: "Per ya make test attempt timeout in minutes"
 
 env:
-  NBS_PRIVATE_S3: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' && 'true' || 'false' }}
   NBS_SOURCE_REPOSITORY: ${{ inputs.source_repository }}
   NBS_SOURCE_SHA: ${{ inputs.source_ref }}
   GIT_CONFIG_COUNT: "1"
@@ -173,15 +170,14 @@ jobs:
     - name: Prepare AWS CLI
       uses: ./.github/actions/s3cmd
       with:
-        s3_bucket: >-
-          ${{ (env.NBS_PRIVATE_S3 == 'true' && secrets.ARTIFACT_BUCKET)
-          || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
-        s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
+        s3_bucket: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
+        s3_endpoint: ${{ vars.POOLED_HEAVY_AWS_ENDPOINT }}
         s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
         folder_prefix: nebius-
-        object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
         build_preset: ${{ inputs.build_preset }}
         target_platform: ${{ inputs.target_platform }}
+        private_artifacts: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' }}
+        private_bucket: ${{ vars.NBS_FORK_ARTIFACT_BUCKET }}
         install: false
 
     - name: Build
@@ -237,7 +233,6 @@ jobs:
         test_timeout_minutes: ${{ inputs.test_timeout_minutes || '390' }}
         build_duration_seconds: ${{ steps.build.outputs.build_duration_seconds || '0' }}
         truncate_enabled: ${{ inputs.truncate_enabled }}
-        publish_pr_plaque: ${{ inputs.app_managed }}
 
     - name: mark workload build failed
       if: ${{ failure() && steps.build.outcome == 'failure' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') }}
@@ -340,15 +335,14 @@ jobs:
       - name: Prepare AWS CLI
         uses: ./.github/actions/s3cmd
         with:
-          s3_bucket: >-
-            ${{ (env.NBS_PRIVATE_S3 == 'true' && secrets.ARTIFACT_BUCKET)
-            || (env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_BUCKET) || '' }}
-          s3_endpoint: ${{ env.NBS_PRIVATE_S3 != 'true' && vars.POOLED_HEAVY_AWS_ENDPOINT || '' }}
+          s3_bucket: ${{ vars.POOLED_HEAVY_AWS_BUCKET }}
+          s3_endpoint: ${{ vars.POOLED_HEAVY_AWS_ENDPOINT }}
           s3_website_suffix: ${{ vars.POOLED_HEAVY_AWS_WEBSITE_SUFFIX }}
           folder_prefix: nebius-
-          object_prefix: ${{ env.NBS_PRIVATE_S3 == 'true' && 'heavy/' || '' }}
           build_preset: ${{ inputs.build_preset }}
           target_platform: ${{ inputs.target_platform }}
+          private_artifacts: ${{ inputs.app_managed && inputs.source_repository == 'nbs-org/nbs' }}
+          private_bucket: ${{ vars.NBS_FORK_ARTIFACT_BUCKET }}
           install: false
       - name: Run tests
         uses: ./.github/actions/test
@@ -370,7 +364,6 @@ jobs:
           use_network_cache: ${{ inputs.use_network_cache }}
           number_of_retries: ${{ inputs.number_of_retries }}
           test_timeout_minutes: ${{ inputs.test_timeout_minutes || '390' }}
-          publish_pr_plaque: ${{ inputs.app_managed }}
 
       - name: mark workload retry as cancelled
         if: ${{ cancelled() && steps.test.outputs.report_generated != 'yes' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') }}
