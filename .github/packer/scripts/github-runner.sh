@@ -166,9 +166,7 @@ else
         adduser --gecos "" --disabled-password --shell /bin/bash "${DEBUG_USER}"
     fi
 fi
-usermod -a -G kvm "${USER_TO_CREATE}"
-usermod -a -G docker "${USER_TO_CREATE}"
-usermod -a -G disk "${USER_TO_CREATE}"
+usermod -a -G kvm,docker,disk "${USER_TO_CREATE}"
 cat > "/etc/sudoers.d/99-${USER_TO_CREATE}" << EOF
 Cmnd_Alias GITHUB_RUNNER_LOGS = /usr/local/bin/actions-runner-collect-system-logs.sh
 ${USER_TO_CREATE} ALL=(root) NOPASSWD: GITHUB_RUNNER_LOGS
