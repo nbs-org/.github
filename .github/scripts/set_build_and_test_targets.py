@@ -24,16 +24,7 @@ from .helpers import (
     TEST_TYPE_SAN,
 )
 
-# Explicit join rules (priority order):
-# If ALL components in a group are present -> they will be emitted as ONE shard.
-JOIN_GROUPS: List[List[str]] = [
-    ["tasks", "storage", "fastshard"],
-    ["tasks", "storage"],
-    # tasks is not san-eligible, so sanitizer runs only see storage + fastshard
-    ["storage", "fastshard"],
-    # Add more rules if needed, e.g.:
-    # ["disk_manager", "tasks"],
-]
+from .workload_groups import group_components
 
 
 @dataclass(frozen=True)
@@ -110,31 +101,6 @@ def is_splittable_csv(csv_value: str, allowed_values: set[str]) -> bool:
     if not parts:
         return False
     return all(p in allowed_values for p in parts)
-
-
-def _group_components(components: List[str]) -> List[List[str]]:
-    """
-    Apply JOIN_GROUPS rules over a component list.
-    Returns list of groups (each group is list[str]) in stable order.
-    """
-    remaining = list(components)
-    remaining_set = set(remaining)
-
-    groups: List[List[str]] = []
-
-    # Apply join rules in priority order
-    for rule in JOIN_GROUPS:
-        rule_set = set(rule)
-        if rule_set.issubset(remaining_set):
-            groups.append(rule[:])  # preserve rule order
-            remaining_set -= rule_set
-            remaining = [c for c in remaining if c not in rule_set]
-
-    # Leftovers as singletons (preserve original order)
-    for c in remaining:
-        groups.append([c])
-
-    return groups
 
 
 def _suffix_for_group(group: List[str]) -> str:
@@ -235,7 +201,7 @@ def compute_matrix_include(inp: Inputs) -> str:
         return json_obj({"include": include})
 
     # Apply explicit join rules (Option 1)
-    groups = _group_components(comps)
+    groups = group_components(comps)
 
     for group in groups:
         build_group = ",".join(build_roots[c] for c in group)

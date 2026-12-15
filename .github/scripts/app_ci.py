@@ -5,6 +5,8 @@ import json
 import os
 import re
 
+from .workload_groups import group_components
+
 COMPONENTS = {
     "blockstore": ("cloud/blockstore/apps/", "cloud/blockstore/"),
     "filestore": ("cloud/filestore/apps/", "cloud/filestore/"),
@@ -87,11 +89,12 @@ def validate(event, env):
     return plan
 
 
-def matrix(plan, base_sha):
+def matrix(plan, base_sha, *, split_runners=False):
     components = plan["components"] or list(COMPONENTS)
 
-    def row(selected, sanitizer="", arm=False):
+    def row(selected, sanitizer="", arm=False, component=""):
         return {
+            "component": component,
             "build_target": ",".join(COMPONENTS[c][0] for c in selected),
             "test_target": ",".join(COMPONENTS[c][1] for c in selected),
             "build_preset": "release-" + sanitizer if sanitizer else "relwithdebinfo",
@@ -105,14 +108,21 @@ def matrix(plan, base_sha):
             "rebase_base_sha": base_sha if plan.get("rebase", False) else "",
         }
 
-    rows = [row(components)]
+    if split_runners:
+        rows = [
+            row(group, component="_".join(group))
+            for group in group_components(sorted(components))
+        ]
+    else:
+        rows = [row(components)]
     sanitized = [c for c in components if c in SAN_COMPONENTS]
     if sanitized:
         rows.extend(row(sanitized, san) for san in plan["sanitizers"])
     if plan["arm64"]:
         rows.append(row(components, arm=True))
-    if len(rows) > 6:
-        raise ValueError("matrix exceeds six workloads")
+    # Four regular component groups, four sanitizers and one ARM build.
+    if len(rows) > 9:
+        raise ValueError("matrix exceeds nine workloads")
     return {"include": rows}
 
 
@@ -121,11 +131,16 @@ def main():
         event = json.load(stream)
     plan = validate(event, os.environ)
     base_sha = event["inputs"]["base_sha"]
+    split_runners = os.environ.get("NEBIUS_SPLIT_RUNNERS") == "true"
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write(
-            "matrix=" + json.dumps(matrix(plan, base_sha), separators=(",", ":")) + "\n"
+            "matrix="
+            + json.dumps(
+                matrix(plan, base_sha, split_runners=split_runners), separators=(",", ":")
+            )
+            + "\n"
         )
-        validation_matrix = matrix(plan, base_sha)
+        validation_matrix = matrix(plan, base_sha, split_runners=split_runners)
         if not plan["large_tests"]:
             for row in validation_matrix["include"]:
                 row["test_size"] = "small"

@@ -1,15 +1,9 @@
 import copy
-import importlib.util
 import json
-from pathlib import Path
 
 import pytest
 
-SPEC = importlib.util.spec_from_file_location(
-    "app_ci", Path(__file__).with_name("app_ci.py")
-)
-APP = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(APP)
+from . import app_ci as APP
 
 
 def dispatch():
@@ -138,3 +132,22 @@ def test_rebase_uses_the_approved_base_for_every_workload():
     rows = APP.matrix(plan, event["inputs"]["base_sha"])["include"]
     assert len(rows) == 3
     assert {row["rebase_base_sha"] for row in rows} == {event["inputs"]["base_sha"]}
+
+
+def test_split_uses_upstream_groups_and_separate_artifact_components():
+    event, env = dispatch()
+    plan = APP.validate(event, env)
+    plan.update(components=[], sanitizers=["asan", "tsan", "msan", "ubsan"], rebase=True)
+    base = event["inputs"]["base_sha"]
+    rows = APP.matrix(plan, base, split_runners=True)["include"]
+
+    assert len(rows) == 9
+    by_component = {row["component"]: row for row in rows if row["component"]}
+    assert set(by_component) == {"tasks_storage_fastshard", "blockstore", "disk_manager", "filestore"}
+    grouped = by_component["tasks_storage_fastshard"]
+    assert grouped["test_target"] == "cloud/tasks/,cloud/storage/,cloud/fastshard/"
+    assert grouped["build_preset"] == "relwithdebinfo"
+    assert all(row["rebase_base_sha"] == base for row in rows)
+    assert all(not row["component"] for row in rows[4:])
+    assert rows[-1]["run_tests"] is False
+    assert len(APP.matrix(plan, base)["include"]) == 6

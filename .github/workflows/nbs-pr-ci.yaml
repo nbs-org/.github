@@ -84,7 +84,9 @@ jobs:
         env:
           APP_BOT_ID: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
           APP_SOURCE_REPOSITORY: ${{ inputs.allowed_source_repository || 'ydb-platform/nbs' }}
-        run: python3 .github/scripts/app_ci.py
+          NEBIUS_SPLIT_RUNNERS: ${{ vars.NEBIUS_SPLIT_RUNNERS }}
+          PYTHONPATH: .github
+        run: python3 -m scripts.app_ci
 
   build:
     needs: preflight

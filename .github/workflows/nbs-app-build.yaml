@@ -58,6 +58,7 @@ jobs:
       source_ref: ${{ inputs.head_sha }}
       rebase_base_sha: ${{ matrix.rebase_base_sha }}
       actions_checkout_ref: ${{ inputs.workflow_sha }}
+      component: ${{ matrix.component }}
       build_target: ${{ matrix.build_target }}
       test_target: ${{ matrix.test_target }}
       build_preset: ${{ matrix.build_preset }}
