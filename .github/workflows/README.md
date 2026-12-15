@@ -10,6 +10,14 @@ For validating syntax use action-validator
 find .github/workflows .github/actions -type f \( -iname \*.yaml -o -iname \*.yml \) -print | while read path; do echo Checking $path; action-validator --verbose $path; done
 ```
 
+## App-managed PR status
+
+App-managed build and test jobs upload `nbs-pr-plaque-<run-attempt>-<check-run-id>`
+with one numbered JSON file per ya test attempt. These files carry status
+counts, duration, exit code, and aggregate build failures. The GitHub App reads
+them from the central run and updates its comment on the source PR. Full test
+and trace reports continue to use the job's S3 storage.
+
 ## Static execution traces
 
 Each `ya make` test attempt writes these files beside `summary.json`:

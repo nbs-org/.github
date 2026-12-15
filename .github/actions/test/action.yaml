@@ -83,6 +83,10 @@ inputs:
     required: false
     default: "/mnt/ya_make_tmpfs"
     description: "Mount point path for the tmpfs filesystem"
+  publish_pr_plaque:
+    required: false
+    default: "false"
+    description: "Upload compact test counts for the source PR's GitHub App"
 outputs:
   failed_tests:
     description: "List of failed tests"
@@ -101,6 +105,13 @@ runs:
       shell: bash --noprofile --norc -eo pipefail -x {0}
       id: init
       run: |
+        if [ "$PUBLISH_PR_PLAQUE" = true ]; then
+            if plaque_dir=$(mktemp -d "$RUNNER_TEMP/nbs-pr-plaque.XXXXXX"); then
+                echo "plaque_dir=$plaque_dir" >> "$GITHUB_OUTPUT"
+            else
+                echo "::warning title=PR plaque::Could not create the test counts directory"
+            fi
+        fi
         export TMP_DIR=/home/github/tmp_test
         COMPONENT_DIR=""
         if [ -n "$COMPONENT" ]; then
@@ -122,6 +133,7 @@ runs:
         } | tee -a $GITHUB_ENV
       env:
         COMPONENT: ${{ inputs.component }}
+        PUBLISH_PR_PLAQUE: ${{ inputs.publish_pr_plaque }}
 
     - name: prepare
       shell: bash --noprofile --norc -eo pipefail -x {0}
@@ -165,6 +177,7 @@ runs:
       shell: bash --noprofile --norc -eo pipefail -x {0}
       env:
         GITHUB_JOB_ID: ${{ job.check_run_id }}
+        NBS_PR_PLAQUE_DIR: ${{ steps.init.outputs.plaque_dir }}
         COMPONENT: ${{ inputs.component }}
         NUMBER_OF_RETRIES: ${{ inputs.number_of_retries }}
         TEST_TIMEOUT_MINUTES: ${{ inputs.test_timeout_minutes }}
@@ -715,6 +728,14 @@ runs:
                 echo "failed_tests=yes"
             } >> "$GITHUB_OUTPUT"
         fi
+    - name: Upload PR plaque test counts
+      if: ${{ always() && steps.init.outputs.plaque_dir != '' && job.check_run_id }}
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: nbs-pr-plaque-${{ github.run_attempt }}-${{ job.check_run_id }}
+        path: ${{ steps.init.outputs.plaque_dir }}/*.json
+        if-no-files-found: ignore
     - name: collect VM system logs
       if: ${{ always() }}
       shell: bash --noprofile --norc -eo pipefail -x {0}
