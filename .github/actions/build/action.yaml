@@ -418,7 +418,11 @@ runs:
       shell: bash
       run: |
         echo "::group::generate-listing"
-        python3 .github/scripts/index.py "$S3_BUCKET_PATH/${COMPONENT_DIR}" --generate-indexes --apply
+        listing_prefix="$S3_BUCKET_PATH/"
+        if [ -n "$COMPONENT_DIR" ]; then
+            listing_prefix="$S3_BUCKET_PATH/build_logs/$COMPONENT_DIR"
+        fi
+        python3 .github/scripts/index.py "$listing_prefix" --generate-indexes --apply
         echo "::endgroup::"
     - name: Fail if ya make failed
       if: env.YA_MAKE_EXIT_CODE != '' && env.YA_MAKE_EXIT_CODE != '0'
