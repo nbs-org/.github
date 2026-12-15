@@ -22,33 +22,24 @@ from github.PullRequest import PullRequest
 from github.Team import Team
 from github.WorkflowJob import WorkflowJob
 
+# Some callers execute this module's consumers as standalone scripts.
+if __package__:
+    from . import workload_groups as _workloads
+else:
+    import workload_groups as _workloads
+
 SENSITIVE_DATA_VALUES = {}
 if os.environ.get("GITHUB_TOKEN"):
     SENSITIVE_DATA_VALUES["github_token"] = os.environ.get("GITHUB_TOKEN")
 if os.environ.get("VM_USER_PASSWD"):
     SENSITIVE_DATA_VALUES["passwd"] = os.environ.get("VM_USER_PASSWD")
 
-COMPONENTS: List[Tuple[str, str, str]] = [
-    ("blockstore", "cloud/blockstore/apps/", "cloud/blockstore/"),
-    ("filestore", "cloud/filestore/apps/", "cloud/filestore/"),
-    ("disk_manager", "cloud/disk_manager/", "cloud/disk_manager/"),
-    ("tasks", "cloud/tasks/", "cloud/tasks/"),
-    ("storage", "cloud/storage/", "cloud/storage/"),
-    ("fastshard", "cloud/fastshard/", "cloud/fastshard/"),
-]
-
-SAN_COMPONENTS = {"blockstore", "filestore", "storage", "fastshard"}
-SAN_TYPES = ("asan", "tsan", "msan", "ubsan")
-
-TEST_TYPE_REGULAR = "unittest,clang_tidy,gtest,py3test,py2test,pytest,flake8,black,py2_flake8,go_test,gofmt,govet"
-TEST_TYPE_SAN = "unittest,clang_tidy,gtest,py3test,py2test,pytest"
-
-SAN_PRESET = {
-    "asan": ("release-asan", "-asan"),
-    "tsan": ("release-tsan", "-tsan"),
-    "msan": ("release-msan", "-msan"),
-    "ubsan": ("release-ubsan", "-ubsan"),
-}
+COMPONENTS = _workloads.COMPONENTS
+SAN_COMPONENTS = _workloads.SAN_COMPONENTS
+SAN_TYPES = _workloads.SAN_TYPES
+SAN_PRESET = _workloads.SAN_PRESET
+TEST_TYPE_REGULAR = _workloads.TEST_TYPE_REGULAR
+TEST_TYPE_SAN = _workloads.TEST_TYPE_SAN
 
 SAN_PRESETS = {"release-asan", "release-tsan", "release-msan", "release-ubsan"}
 SAN_SUFFIX = {"asan": "-asan", "tsan": "-tsan", "msan": "-msan", "ubsan": "-ubsan"}

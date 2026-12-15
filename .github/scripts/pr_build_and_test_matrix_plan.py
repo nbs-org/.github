@@ -6,14 +6,15 @@ import json
 from dataclasses import dataclass
 from typing import Dict, List
 
-from .helpers import setup_logger, github_output, truthy, csv_join
-from .helpers import (
+from .workload_groups import (
     COMPONENTS,
+    COMPONENT_TARGETS,
     SAN_COMPONENTS,
     SAN_TYPES,
     SAN_PRESET,
     TEST_TYPE_REGULAR,
     TEST_TYPE_SAN,
+    group_components,
 )
 
 
@@ -31,6 +32,8 @@ class Inputs:
 
     @staticmethod
     def from_env(env: Dict[str, str] | None = None) -> "Inputs":
+        from .helpers import truthy
+
         env = env or os.environ
         return Inputs(
             scheduling_type=(env.get("SCHEDULING_TYPE") or "").strip(),
@@ -97,14 +100,14 @@ def compute_targets(inp: Inputs) -> tuple[str, str, Dict[str, str], Dict[str, st
             if inp.contains.get(c, False):
                 add(c, b, t)
 
-    build_target = csv_join(build_parts)
-    test_target = csv_join(test_parts)
-    build_target_san = {san: csv_join(build_san_parts[san]) for san in SAN_TYPES}
-    test_target_san = {san: csv_join(test_san_parts[san]) for san in SAN_TYPES}
+    build_target = ",".join(build_parts)
+    test_target = ",".join(test_parts)
+    build_target_san = {san: ",".join(build_san_parts[san]) for san in SAN_TYPES}
+    test_target_san = {san: ",".join(test_san_parts[san]) for san in SAN_TYPES}
     return build_target, test_target, build_target_san, test_target_san
 
 
-def build_matrix(inp: Inputs) -> list[dict]:
+def build_matrix(inp: Inputs, *, split_runners: bool = False) -> list[dict]:
     """
     Pure function: given Inputs, produce the list of matrix rows (dicts) that main() will wrap into {"include": [...]}.
 
@@ -117,24 +120,34 @@ def build_matrix(inp: Inputs) -> list[dict]:
     include: List[dict] = []
 
     for mode in modes:
-        # regular row
-        include.append(
-            {
-                "mode": mode,
-                "san": "",
-                "build_preset": "relwithdebinfo",
-                "test_type": TEST_TYPE_REGULAR,
-                "test_size": test_size,
-                "build_target": build_target,
-                "test_target": test_target,
-                "vm_name_suffix": "",
-                "number_of_retries": 3,
-                "run_build": True,
-                "run_tests": True,
-                "allow_split_workload": True,
-                "target_platform": "",
-            }
-        )
+        regular = {
+            "mode": mode,
+            "san": "",
+            "build_preset": "relwithdebinfo",
+            "test_type": TEST_TYPE_REGULAR,
+            "test_size": test_size,
+            "build_target": build_target,
+            "test_target": test_target,
+            "vm_name_suffix": "",
+            "number_of_retries": 3,
+            "run_build": True,
+            "run_tests": True,
+            "allow_split_workload": True,
+            "target_platform": "",
+        }
+        if split_runners:
+            selected = [name for name in COMPONENT_TARGETS if inp.contains.get(name)]
+            for group in group_components(sorted(selected or COMPONENT_TARGETS)):
+                include.append(
+                    dict(
+                        regular,
+                        component="_".join(group),
+                        build_target=",".join(COMPONENT_TARGETS[name][0] for name in group),
+                        test_target=",".join(COMPONENT_TARGETS[name][1] for name in group),
+                    )
+                )
+        else:
+            include.append(regular)
 
         # sanitizer rows (multiple can be present)
         for san in SAN_TYPES:
@@ -187,6 +200,8 @@ def build_matrix(inp: Inputs) -> list[dict]:
 
 
 def main() -> int:
+    from .helpers import github_output, setup_logger
+
     logger = setup_logger()
     inp = Inputs.from_env()
 

@@ -151,3 +151,18 @@ def test_split_uses_upstream_groups_and_separate_artifact_components():
     assert all(not row["component"] for row in rows[4:])
     assert rows[-1]["run_tests"] is False
     assert len(APP.matrix(plan, base)["include"]) == 6
+
+
+
+def test_split_allows_five_standard_groups_without_storage():
+    event, env = dispatch()
+    plan = APP.validate(event, env)
+    plan.update(
+        components=["blockstore", "disk_manager", "fastshard", "filestore", "tasks"],
+        sanitizers=["asan", "tsan", "msan", "ubsan"],
+    )
+    rows = APP.matrix(plan, event["inputs"]["base_sha"], split_runners=True)["include"]
+    assert len(rows) == 10
+    assert {row["component"] for row in rows if row["component"]} == set(
+        plan["components"]
+    )
