@@ -80,7 +80,7 @@ jobs:
           BUILDER_SECURITY_GROUP_ID: ${{ secrets.NEBIUS_BUILDER_SECURITY_GROUP_ID }}
           RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
           RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
-          OPERATOR_SSH_PUBLIC_KEY: ${{ secrets.OPERATOR_SSH_PUBLIC_KEY }}
+          OPERATOR_SSH_KEYS: ${{ vars.OPERATOR_SSH_KEYS }}
           GITHUB_TOKEN: ''
           PASSWORD_HASH: ''
         run: |
@@ -88,19 +88,28 @@ jobs:
           [[ "$SUBNET_ID" =~ ^vpcsubnet-[a-z0-9]+$ ]]
           [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$RUNNER_SHA256_X64" =~ ^[[:xdigit:]]{64}$ ]]
-          key_pattern='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+$'
-          if [[ ! "$OPERATOR_SSH_PUBLIC_KEY" =~ $key_pattern ]]; then
-            echo "Set OPERATOR_SSH_PUBLIC_KEY to one OpenSSH public key without options or a comment." >&2
-            exit 1
-          fi
           umask 077
           credentials="$RUNNER_TEMP/nebius-builder"
-          printf '%s\n' "$OPERATOR_SSH_PUBLIC_KEY" > "$credentials/operator.pub"
-          ssh-keygen -lf "$credentials/operator.pub" >/dev/null
-          OPERATOR_SSH_KEY_B64=$(base64 -w 0 "$credentials/operator.pub")
+          keys_file="$credentials/operator.pub"
+          : > "$keys_file"
+          key_type_pattern='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$'
+          while read -r key_type key_data comment; do
+            [[ -n "$key_type" ]] || continue
+            if [[ ! "$key_type" =~ $key_type_pattern || ! "$key_data" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] ||
+                ! ssh-keygen -lf /dev/stdin <<< "$key_type $key_data" >/dev/null 2>&1; then
+              echo "OPERATOR_SSH_KEYS must contain one OpenSSH public key per line, without key options." >&2
+              exit 1
+            fi
+            printf '%s %s%s\n' "$key_type" "$key_data" "${comment:+ $comment}" >> "$keys_file"
+          done <<< "${OPERATOR_SSH_KEYS//$'\r'/}"
+          if [[ ! -s "$keys_file" ]]; then
+            echo "Set the OPERATOR_SSH_KEYS repository variable to at least one OpenSSH public key." >&2
+            exit 1
+          fi
+          OPERATOR_SSH_KEY_B64=$(base64 -w 0 "$keys_file")
           printf '::add-mask::%s\n' "$OPERATOR_SSH_KEY_B64"
           export OPERATOR_SSH_KEY_B64
-          unset OPERATOR_SSH_PUBLIC_KEY
+          unset OPERATOR_SSH_KEYS
 
           printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
             curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.nebius.com" |

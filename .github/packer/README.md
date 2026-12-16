@@ -14,8 +14,9 @@ The workflow uses `packer init` to install the pinned upstream Nebius Packer
 plugin. It authenticates to GitHub for plugin downloads in that step. Version
 `0.0.9` accepts the build VM security group through
 `network.security_groups`. [Nebius Packer plugin v0.0.9](https://github.com/nebius/packer-plugin-nebius/releases/tag/v0.0.9)
-Set `OPERATOR_SSH_PUBLIC_KEY` to one OpenSSH public key without a comment or
-options. The image installs this key for both `github` and `debug` and disables
+Set the repository Actions variable `OPERATOR_SSH_KEYS` to one or more OpenSSH
+public keys, one per line. Comments are allowed. Leave out authorized-key
+options. The image installs the keys for both `github` and `debug` and disables
 SSH password authentication. `debug` can run commands as root through sudo
 without a password. Network access to TCP/22 is managed separately.
 The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
