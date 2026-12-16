@@ -73,18 +73,22 @@ jobs:
         env:
           APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
           APP_SOURCE_REPOSITORY: ${{ vars.NBS_CI_SOURCE_REPOSITORY || 'ydb-platform/nbs' }}
+          APP_MANAGES_TARGET_PRS: ${{ vars.NBS_CI_TARGET_PRS_MANAGED }}
+          APP_TARGET_PROFILE: workflow-validation
           NEBIUS_SPLIT_RUNNERS: ${{ vars.NEBIUS_SPLIT_RUNNERS }}
           PYTHONPATH: .github
         run: python3 -m scripts.app_ci
 
   build:
     needs: preflight
-    if: ${{ github.run_attempt == 1 && (needs.preflight.outputs.build-test == 'true' || needs.preflight.outputs.workflow-validation == 'true') }}
+    if: >-
+      ${{ github.run_attempt == 1 && inputs.source_repository != github.repository &&
+          (needs.preflight.outputs.build-test == 'true' || needs.preflight.outputs.workflow-validation == 'true') }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
-    uses: ./.github/workflows/build_and_test_ya.yaml
+    uses: ./.github/workflows/build-and-test-ya.yaml
     with:
       app_managed: true
       app_bot_id: ${{ vars.NBS_CI_APP_BOT_ID }}
@@ -186,9 +190,10 @@ jobs:
       - env:
           VALIDATION_RESULT: ${{ needs.validation.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          BUILD_REQUIRED: ${{ inputs.source_repository != github.repository }}
         run: |
           test "$VALIDATION_RESULT" = success
-          test "$BUILD_RESULT" = success
+          if [ "$BUILD_REQUIRED" = true ]; then test "$BUILD_RESULT" = success; fi
 
   result:
     name: PR CI result

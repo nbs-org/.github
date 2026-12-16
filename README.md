@@ -8,13 +8,14 @@ were copied from the local NBS checkout. The source repository is unchanged.
 
 ## Running builds
 
-Dispatch [Build and test NBS](.github/workflows/build_and_test.yaml) in this
+Dispatch [Build and test NBS](.github/workflows/build-and-test.yaml) in this
 repository. `source_repository` and `source_ref` select the NBS repository and
 branch, tag, or commit. Empty inputs use `NBS_REPOSITORY` and `NBS_REF` repository
 variables, falling back to `ydb-platform/nbs` and `main`.
 
-The [planner](.github/workflows/build_and_test_proxy.yaml) resolves the source
-and workflow code to separate commit SHAs before splitting work. Each build
+The same workflow plans the matrix for manual builds and for the nightly and
+PR workflow callers. It resolves the source and workflow code to separate
+commit SHAs before splitting work. Each build
 checks out the resolved source SHA, then installs this
 repository's actions. The NBS revision's `.github/config` is retained, including
 its muted-test list; an absent source config does not fall back to this copy's
@@ -27,7 +28,7 @@ results and S3 reports. The resource-mirror workflow checks out NBS separately
 and produces a patch for that source checkout.
 
 These workflows do not subscribe to events in another repository. To test an
-NBS change, dispatch `build_and_test.yaml` with its repository and commit SHA.
+NBS change, dispatch `build-and-test.yaml` with its repository and commit SHA.
 Nested `workflow_call` files are internal to this repository; calling them
 directly from NBS would require an explicit CI-repository checkout contract.
 
@@ -95,15 +96,12 @@ retirement and cleanup in an isolated deployment before enabling the schedules.
 | `SYNC_TO_S3` | Existing test action's upload control |
 | `NEBIUS_SPLIT_RUNNERS` and sanitizer variants | Existing component workload splitting controls |
 | `NBS_CI_APP_BOT_ID`, `NBS_CI_SOURCE_REPOSITORY` | App bot ID and allowed source for the App PR workflow |
-| `GH_PERSONAL_ACCESS_TOKEN` secret | Existing org-membership, approval and optional nightly dispatch/collection APIs; not runner registration |
+| `NBS_CI_TARGET_PRS_MANAGED` | Enable App-managed workflow and VS Code checks for PRs in this repository |
+| `GH_PERSONAL_ACCESS_TOKEN` secret | Existing org-membership and optional nightly dispatch/collection APIs; not runner registration |
 | `LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS` | JSON array of labels allowed to trigger checks, such as `ok-to-test` and `recheck` |
-| `APPROVAL_ORG`, `APPROVAL_LEFT_TEAM`, `APPROVAL_RIGHT_TEAM` | Approval-team lookup; defaults to this repository's owner and the copied `nbs_nebius`/`nbs_yandex` slugs |
 
-Review the copied [approval rules](.github/workflows/approvals.yaml) and
-[policy examples](.github/policy/README.md) for the destination organization.
-Source actor IDs, approval exemptions and bypass IDs are retained as explicit
-migration inputs. Policy JSON files are disabled examples and are not applied
-by CI. No GitHub settings or secrets are provisioned by this copy.
+Review the [policy examples](.github/policy/README.md) for the destination organization.
+Merge-review rules and `/approve` are configured in the GitHub App.
 
 The S3 action consumes `AWS_SHARED_CREDENTIALS_FILE`, `AWS_REGION`, and
 `AWS_ENDPOINT_URL_S3` supplied by the controller. It validates private file
@@ -127,7 +125,7 @@ tenant capabilities and grants explicitly; none is changed by this repository.
 ## Migration differences
 
 The old `on_demand`, `pooled`, and `hybrid` build entrypoints are replaced by
-`build_and_test.yaml` and `scaleset_build_and_test_ya.yaml`. Their workload
+`build-and-test.yaml` and `build-and-test-ya.yaml`. Their workload
 splitting, sanitizer variants, retries, reports, traces, and cache behavior are
 retained. Legacy scheduling labels/configuration map to one scale-set workload
 instead of duplicating jobs. `NEBIUS_SCHEDULING_TYPE`, per-workflow VM presets,

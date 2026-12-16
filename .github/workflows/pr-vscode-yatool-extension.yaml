@@ -1,4 +1,5 @@
 name: Check VS Code yatool extension
+run-name: "${{ github.event_name == 'workflow_dispatch' && format('nbs-ci:{0}#{1}:{2}', inputs.source_repository, inputs.pr_number, inputs.request_id) || github.event.pull_request.title }}"
 
 on:
   pull_request:
@@ -13,6 +14,32 @@ on:
       - "synchronize"
       - "reopened"
       - "labeled"
+  workflow_dispatch:
+    inputs:
+      request_id:
+        type: string
+        required: true
+      source_repository:
+        type: string
+        required: true
+      pr_number:
+        type: string
+        required: true
+      head_sha:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
+      workflow_sha:
+        type: string
+        required: true
+      plan:
+        type: string
+        required: true
+      policy_digest:
+        type: string
+        required: true
 
 defaults:
   run:
@@ -20,7 +47,6 @@ defaults:
 
 permissions:
   contents: read
-  pull-requests: write
 
 env:
   GIT_CONFIG_COUNT: "1"
@@ -28,9 +54,31 @@ env:
   GIT_CONFIG_VALUE_0: HTTP/1.1
 
 jobs:
+  preflight:
+    name: app-preflight
+    if: >-
+      ${{ github.repository == 'nbs-org/.github' && github.event_name == 'workflow_dispatch' &&
+          inputs.source_repository == github.repository && github.run_attempt == 1 &&
+          format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Validate the immutable execution plan
+        env:
+          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+          APP_MANAGES_TARGET_PRS: ${{ vars.NBS_CI_TARGET_PRS_MANAGED }}
+          APP_TARGET_PROFILE: vscode-extension
+          PYTHONPATH: .github
+        run: python3 -m scripts.app_ci
+
   check-running-allowed:
     if: >-
       ${{
+        github.event_name == 'pull_request' && vars.NBS_CI_TARGET_PRS_MANAGED != 'true' &&
         github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name &&
         (
           github.event.action != 'labeled' ||
@@ -45,6 +93,9 @@ jobs:
           github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
         )
       }}
+    permissions:
+      contents: read
+      pull-requests: write
     runs-on: light-x86_64-22.04
     outputs:
       result: ${{ steps.allow-local.outputs.result || steps.check-ownership-membership.outputs.result }}
@@ -119,34 +170,26 @@ jobs:
             }
 
   check:
-    needs:
-      - check-running-allowed
-    if: needs.check-running-allowed.outputs.result == 'true'
+    needs: [preflight, check-running-allowed]
+    if: >-
+      ${{ !cancelled() &&
+          (needs.preflight.result == 'success' ||
+           (github.event_name == 'pull_request' && needs.check-running-allowed.result == 'success' &&
+            needs.check-running-allowed.outputs.result == 'true')) }}
+    uses: ./.github/workflows/vscode-yatool-extension.yaml
+    with:
+      head_sha: ${{ inputs.head_sha || github.sha }}
+
+  result:
+    name: PR CI result
+    needs: [preflight, check]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && needs.preflight.result != 'skipped' }}
     runs-on: light-x86_64-22.04
-
+    timeout-minutes: 5
     steps:
-      - name: checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: false
-          sparse-checkout: |
-            .github/vscode-yatool-extension
-          clean: true
-
-      - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
-        if: ${{ always() }}
-        run: git config core.sparseCheckout false
-        continue-on-error: true
-
-      - name: setup node
-        uses: actions/setup-node@v7.1.0
-        with:
-          node-version: "22"
-
-      - name: check extension syntax
-        working-directory: .github/vscode-yatool-extension
-        run: npm run check
-
-      - name: run extension tests
-        working-directory: .github/vscode-yatool-extension
-        run: npm test
+      - env:
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          CHECK_RESULT: ${{ needs.check.result }}
+        run: |
+          test "$PREFLIGHT_RESULT" = success
+          test "$CHECK_RESULT" = success

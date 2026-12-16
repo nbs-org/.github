@@ -26,7 +26,7 @@ permissions:
 jobs:
   build:
     name: Build/test x86_64 using YA (release-tsan) (dispatch)
-    uses: ./.github/workflows/build_and_test_proxy.yaml
+    uses: ./.github/workflows/build-and-test.yaml
     secrets: inherit
     with:
       allow_split_workload: false

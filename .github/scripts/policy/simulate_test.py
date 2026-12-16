@@ -434,15 +434,6 @@ def test_builtin_exemption_does_not_hide_denials_for_repository_bot_workflows() 
         ("pre-commit.yaml", "pull_request_target", 1, True),
         ("pre-commit.yaml", "pull_request_target", 3, False),
         ("check-pr-source.yaml", "pull_request_target", 3, True),
-        ("approvals.yaml", "issue_comment", 1, False),
-        ("approvals.yaml", "pull_request_review", 2, False),
-        ("approvals.yaml", "pull_request_review", 4, True),
-        ("approvals.yaml", "issue_comment", 5, True),
-        ("approvals.yaml", "issue_comment", 2557343, True),
-        ("approvals.yaml", "pull_request_review", 127485837, True),
-        ("approvals.yaml", "pull_request", 4, False),
-        ("approvals.yaml", "workflow_dispatch", 2557343, False),
-        ("approvals.yaml", "issue_comment", 274634113, False),
     ]
     + [
         (workflow, event, 1, False)

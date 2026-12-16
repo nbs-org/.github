@@ -9,7 +9,9 @@ from pathlib import Path
 from .pr_build_and_test_matrix_plan import Inputs, build_matrix
 from .workload_groups import COMPONENT_TARGETS, SAN_TYPES
 
-PROFILES = {"build-test", "pre-commit", "workflow-validation"}
+NBS_PROFILES = {"build-test", "pre-commit", "workflow-validation"}
+TARGET_PROFILES = {"workflow-validation", "vscode-extension"}
+PROFILES = NBS_PROFILES | TARGET_PROFILES
 PLAN_LISTS = {
     "profiles": PROFILES,
     "components": COMPONENT_TARGETS.keys(),
@@ -55,18 +57,48 @@ def validate(event, env):
         or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
         or env.get("GITHUB_RUN_ATTEMPT") != "1"
     ):
-        raise ValueError("unauthorized dispatch context: expected the App's first attempt")
+        raise ValueError(
+            "unauthorized dispatch context: expected the App's first attempt"
+        )
 
-    source = env.get("APP_SOURCE_REPOSITORY", "ydb-platform/nbs")
-    if (
-        source not in {"ydb-platform/nbs", "nbs-org/nbs"}
-        or inputs["source_repository"] != source
-        or env.get("GITHUB_REPOSITORY") != "nbs-org/.github"
-        or inputs["workflow_sha"] != env.get("GITHUB_WORKFLOW_SHA")
+    target = env.get("GITHUB_REPOSITORY")
+    if target != "nbs-org/.github" or inputs["workflow_sha"] != env.get(
+        "GITHUB_WORKFLOW_SHA"
     ):
-        raise ValueError("unauthorized dispatch context: wrong repository or workflow revision")
+        raise ValueError(
+            "unauthorized dispatch context: wrong repository or workflow revision"
+        )
 
-    return parse_plan(inputs["plan"])
+    plan = parse_plan(inputs["plan"])
+    target_profile = env.get("APP_TARGET_PROFILE")
+    if inputs["source_repository"] == target:
+        if env.get("APP_MANAGES_TARGET_PRS") != "true":
+            raise ValueError(
+                "unauthorized dispatch context: target PR checks are disabled"
+            )
+        if (
+            target_profile not in TARGET_PROFILES
+            or plan["profiles"] != [target_profile]
+            or plan["components"]
+            or plan["sanitizers"]
+            or any(plan.get(name, False) for name in PLAN_FLAGS | {"rebase"})
+        ):
+            raise ValueError(
+                "target PR plan must select only the profile for this workflow"
+            )
+    else:
+        source = env.get("APP_SOURCE_REPOSITORY", "ydb-platform/nbs")
+        if (
+            target_profile == "vscode-extension"
+            or source not in {"ydb-platform/nbs", "nbs-org/nbs"}
+            or inputs["source_repository"] != source
+        ):
+            raise ValueError(
+                "unauthorized dispatch context: wrong repository or workflow revision"
+            )
+        if set(plan["profiles"]) - NBS_PROFILES:
+            raise ValueError("unsupported NBS PR profile")
+    return plan
 
 
 def parse_plan(raw_plan):
@@ -128,18 +160,22 @@ def matrix(plan, base_sha, *, split_runners=False):
 def main():
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     plan = validate(event, os.environ)
-    build = matrix(
-        plan,
-        event["inputs"]["base_sha"],
-        split_runners=os.environ.get("NEBIUS_SPLIT_RUNNERS") == "true",
-    )
-    if "build-test" not in plan["profiles"] and not plan["large_tests"]:
-        build = {
-            "include": [dict(row, test_size="small") for row in build["include"]]
-        }
+    build = {"include": []}
+    if event["inputs"]["source_repository"] != os.environ["GITHUB_REPOSITORY"]:
+        build = matrix(
+            plan,
+            event["inputs"]["base_sha"],
+            split_runners=os.environ.get("NEBIUS_SPLIT_RUNNERS") == "true",
+        )
+        if "build-test" not in plan["profiles"] and not plan["large_tests"]:
+            build = {
+                "include": [dict(row, test_size="small") for row in build["include"]]
+            }
 
     outputs = {"matrix": build}
-    outputs.update({profile: profile in plan["profiles"] for profile in sorted(PROFILES)})
+    outputs.update(
+        {profile: profile in plan["profiles"] for profile in sorted(PROFILES)}
+    )
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for name, value in outputs.items():
             encoded = json.dumps(value, separators=(",", ":"))

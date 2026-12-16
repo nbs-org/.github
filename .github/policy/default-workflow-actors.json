@@ -7,7 +7,6 @@
         "~ALL"
       ],
       "exclude": [
-        ".github/workflows/approvals.yaml",
         ".github/workflows/check-pr-source.yaml",
         ".github/workflows/pre-commit.yaml"
       ]

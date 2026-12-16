@@ -59,7 +59,9 @@ def test_app_plan_preserves_standard_sanitizer_and_arm_workloads():
         (["build-test", "workflow-validation"], False, "small,medium"),
     ],
 )
-def test_dispatch_uses_one_build_matrix(tmp_path, monkeypatch, profiles, large_tests, size):
+def test_dispatch_uses_one_build_matrix(
+    tmp_path, monkeypatch, profiles, large_tests, size
+):
     event, env = dispatch()
     plan = json.loads(event["inputs"]["plan"])
     plan.update(profiles=profiles, large_tests=large_tests, sanitizers=[], arm64=False)
@@ -77,7 +79,9 @@ def test_dispatch_uses_one_build_matrix(tmp_path, monkeypatch, profiles, large_t
 
     outputs = {
         name: json.loads(value)
-        for name, value in (line.split("=", 1) for line in output_file.read_text().splitlines())
+        for name, value in (
+            line.split("=", 1) for line in output_file.read_text().splitlines()
+        )
     }
     assert {row["test_size"] for row in outputs["matrix"]["include"]} == {size}
     assert outputs["workflow-validation"]
@@ -112,7 +116,9 @@ def test_denies_direct_dispatch_rerun_or_wrong_release(field, value):
         ("elsewhere/nbs", "elsewhere/nbs", False),
     ],
 )
-def test_dispatch_uses_only_the_workflow_configured_source(allowed, requested, accepted):
+def test_dispatch_uses_only_the_workflow_configured_source(
+    allowed, requested, accepted
+):
     event, env = dispatch()
     env["APP_SOURCE_REPOSITORY"] = allowed
     event["inputs"]["source_repository"] = requested
@@ -121,6 +127,86 @@ def test_dispatch_uses_only_the_workflow_configured_source(allowed, requested, a
     else:
         with pytest.raises(ValueError, match="unauthorized dispatch context"):
             APP.validate(event, env)
+
+
+@pytest.mark.parametrize("profile", ["workflow-validation", "vscode-extension"])
+def test_target_pr_dispatch_selects_its_own_check_without_building_nbs(
+    tmp_path, monkeypatch, profile
+):
+    event, env = dispatch()
+    event["inputs"]["source_repository"] = "nbs-org/.github"
+    event["inputs"]["plan"] = json.dumps(
+        dict(
+            profiles=[profile],
+            components=[],
+            sanitizers=[],
+            large_tests=False,
+            arm64=False,
+        )
+    )
+    env["APP_MANAGES_TARGET_PRS"] = "true"
+    env["APP_TARGET_PROFILE"] = profile
+    env["APP_SOURCE_REPOSITORY"] = "nbs-org/nbs"
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(event))
+    output_file = tmp_path / "output"
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+
+    APP.main()
+
+    outputs = dict(line.split("=", 1) for line in output_file.read_text().splitlines())
+    assert outputs[profile] == "true"
+    assert all(outputs[other] == "false" for other in APP.TARGET_PROFILES - {profile})
+    assert outputs["build-test"] == outputs["pre-commit"] == "false"
+    assert json.loads(outputs["matrix"]) == {"include": []}
+
+
+@pytest.mark.parametrize(
+    "enabled,override",
+    [
+        (False, {}),
+        (True, {"profiles": ["workflow-validation"]}),
+        (True, {"profiles": ["workflow-validation", "vscode-extension"]}),
+        (True, {"profiles": ["vscode-extension", "build-test"]}),
+        (True, {"components": ["tasks"]}),
+        (True, {"large_tests": True}),
+        (True, {"rebase": True}),
+    ],
+)
+def test_target_pr_dispatch_requires_opt_in_and_rejects_nbs_work(enabled, override):
+    event, env = dispatch()
+    event["inputs"]["source_repository"] = "nbs-org/.github"
+    plan = {
+        "profiles": ["vscode-extension"],
+        "components": [],
+        "sanitizers": [],
+        "large_tests": False,
+        "arm64": False,
+    }
+    event["inputs"]["plan"] = json.dumps(plan | override)
+    env["APP_MANAGES_TARGET_PRS"] = str(enabled).lower()
+    env["APP_TARGET_PROFILE"] = "vscode-extension"
+    with pytest.raises(ValueError):
+        APP.validate(event, env)
+
+
+def test_nbs_pr_cannot_dispatch_target_only_extension_profile():
+    event, env = dispatch()
+    plan = json.loads(event["inputs"]["plan"])
+    plan["profiles"] = ["vscode-extension"]
+    event["inputs"]["plan"] = json.dumps(plan)
+    with pytest.raises(ValueError, match="unsupported NBS PR profile"):
+        APP.validate(event, env)
+
+
+def test_standalone_extension_workflow_rejects_nbs_prs():
+    event, env = dispatch()
+    env["APP_TARGET_PROFILE"] = "vscode-extension"
+    with pytest.raises(ValueError, match="unauthorized dispatch context"):
+        APP.validate(event, env)
 
 
 @pytest.mark.parametrize(
@@ -170,13 +256,20 @@ def test_rebase_uses_the_approved_base_for_every_workload():
 def test_split_uses_upstream_groups_and_separate_artifact_components():
     event, env = dispatch()
     plan = APP.validate(event, env)
-    plan.update(components=[], sanitizers=["asan", "tsan", "msan", "ubsan"], rebase=True)
+    plan.update(
+        components=[], sanitizers=["asan", "tsan", "msan", "ubsan"], rebase=True
+    )
     base = event["inputs"]["base_sha"]
     rows = APP.matrix(plan, base, split_runners=True)["include"]
 
     assert len(rows) == 9
     by_component = {row["component"]: row for row in rows if row["component"]}
-    assert set(by_component) == {"tasks_storage_fastshard", "blockstore", "disk_manager", "filestore"}
+    assert set(by_component) == {
+        "tasks_storage_fastshard",
+        "blockstore",
+        "disk_manager",
+        "filestore",
+    }
     grouped = by_component["tasks_storage_fastshard"]
     assert grouped["test_target"] == "cloud/tasks/,cloud/storage/,cloud/fastshard/"
     assert grouped["build_preset"] == "relwithdebinfo"
@@ -184,7 +277,6 @@ def test_split_uses_upstream_groups_and_separate_artifact_components():
     assert all(not row["component"] for row in rows[4:])
     assert rows[-1]["run_tests"] is False
     assert len(APP.matrix(plan, base)["include"]) == 6
-
 
 
 def test_split_allows_five_standard_groups_without_storage():

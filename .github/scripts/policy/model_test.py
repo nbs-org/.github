@@ -72,7 +72,6 @@ def validation_errors(policy_dir: Path, repo_root: Path) -> tuple[str, ...]:
 def test_repository_policies_validate() -> None:
     policies = load_policies(default_policy_dir(), default_repo_root())
     assert {policy.path.name for policy in policies} == {
-        "approvals.json",
         "check-pr-source.json",
         "default-workflow-actors.json",
         "pr-github-actions.json",
@@ -88,20 +87,6 @@ def test_catch_all_is_ci_roles_plus_the_three_requested_teams() -> None:
         ActorSelector(9863273, "Team"),
         ActorSelector(19724215, "Team"),
     }
-
-
-def test_approval_policy_has_a_separate_narrow_actor_allowlist() -> None:
-    policies = {item.path.name: item.policy for item in load_policies()}
-    assert set(policies["approvals.json"].allowed_actors) == {
-        ActorSelector(9863268, "Team"),
-        ActorSelector(9863273, "Team"),
-        ActorSelector(2557343, "User"),
-        ActorSelector(127485837, "User"),
-    }
-    assert (
-        ".github/workflows/approvals.yaml"
-        in policies["default-workflow-actors.json"].excluded_workflow_paths
-    )
 
 
 def test_rejects_unknown_nested_key(tmp_path: Path) -> None:

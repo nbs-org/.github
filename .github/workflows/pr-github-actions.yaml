@@ -94,7 +94,7 @@ jobs:
           submodules: false
           sparse-checkout: ".github"
           clean: true
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
 
       - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
         if: ${{ always() }}
@@ -112,7 +112,8 @@ jobs:
             return await checkOwnershipMembership({ github, context, core });
 
       - name: comment-if-waiting-on-ok
-        if: env.ACT != 'true' && steps.check-ownership-membership.outputs.result == 'false' && github.event.action == 'opened'
+        if: env.ACT != 'true' && vars.NBS_CI_TARGET_PRS_MANAGED != 'true' &&
+            steps.check-ownership-membership.outputs.result == 'false' && github.event.action == 'opened'
         uses: actions/github-script@v9
         with:
           script: |
@@ -124,7 +125,7 @@ jobs:
             });
 
       - name: cleanup-labels
-        if: ${{ env.ACT != 'true' && github.event_name == 'pull_request' }}
+        if: ${{ env.ACT != 'true' && github.event_name == 'pull_request' && vars.NBS_CI_TARGET_PRS_MANAGED != 'true' }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -162,7 +163,9 @@ jobs:
         run: echo
   shell:
     needs: [set-env, check-running-allowed]
-    if: needs.check-running-allowed.outputs.result == 'true'
+    if: >-
+      ${{ needs.check-running-allowed.outputs.result == 'true' &&
+          (github.event_name == 'workflow_dispatch' || vars.NBS_CI_TARGET_PRS_MANAGED != 'true') }}
     runs-on: light-x86_64-22.04
 
     steps:
@@ -258,7 +261,9 @@ jobs:
           exit "$status"
   python:
     needs: [set-env, check-running-allowed]
-    if: needs.check-running-allowed.outputs.result == 'true'
+    if: >-
+      ${{ needs.check-running-allowed.outputs.result == 'true' &&
+          (github.event_name == 'workflow_dispatch' || vars.NBS_CI_TARGET_PRS_MANAGED != 'true') }}
     runs-on: light-x86_64-22.04
 
     steps:
@@ -453,7 +458,9 @@ jobs:
           exit "$status"
   javascript:
     needs: [set-env, check-running-allowed]
-    if: needs.check-running-allowed.outputs.result == 'true'
+    if: >-
+      ${{ needs.check-running-allowed.outputs.result == 'true' &&
+          (github.event_name == 'workflow_dispatch' || vars.NBS_CI_TARGET_PRS_MANAGED != 'true') }}
     runs-on: light-x86_64-22.04
     steps:
       - name: checkout
@@ -471,7 +478,9 @@ jobs:
 
   workflows:
     needs: [set-env, check-running-allowed]
-    if: needs.check-running-allowed.outputs.result == 'true'
+    if: >-
+      ${{ needs.check-running-allowed.outputs.result == 'true' &&
+          (github.event_name == 'workflow_dispatch' || vars.NBS_CI_TARGET_PRS_MANAGED != 'true') }}
     runs-on: light-x86_64-22.04
     steps:
       - name: checkout
@@ -637,7 +646,7 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.create-build-and-test-target-var.outputs.matrix_include) }}
     name: Build and test (${{ matrix.mode }}${{ matrix.vm_name_suffix }})
-    uses: ./.github/workflows/build_and_test_proxy.yaml
+    uses: ./.github/workflows/build-and-test.yaml
     with:
       allow_split_workload: ${{ !contains(toJSON(matrix), '"allow_split_workload"') || matrix.allow_split_workload }}
       build_target: ${{ matrix.build_target }}
