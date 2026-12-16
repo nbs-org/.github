@@ -14,7 +14,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from ..helpers import RunMetadata, format_duration
-from ..set_build_and_test_targets import JOIN_GROUPS
+from ..workload_groups import JOIN_GROUPS
 from .report_status import TestStatus
 
 START = "<!-- status-plaque -->"

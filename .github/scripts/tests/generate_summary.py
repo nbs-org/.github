@@ -27,7 +27,7 @@ from ..helpers import (
     pull_request_from_event,
     setup_logger,
 )
-from ..set_build_and_test_targets import JOIN_GROUPS
+from ..workload_groups import JOIN_GROUPS
 from .junit_utils import get_property_value, iter_xml_files
 from .report_status import TestStatus
 from .status_plaque import (
