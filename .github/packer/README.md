@@ -1,7 +1,8 @@
-The [light runner image workflow](../workflows/build-light-runner-image.yaml)
+The [runner image workflow](../workflows/build-runner-image.yaml)
 builds the NBS image recipe on a private light runner in
 `github-ci-scaleset-light`. The Flux repository dispatches the build and
-reads `runner-image.json` from its successful run. The main-only
+reads `runner-image.json` from its successful run. It owns image promotion
+and cleanup of older images in the runner family. The main-only
 `runner-image-build` environment uses GitHub OIDC to authenticate as a
 dedicated Nebius image-builder service account. Set
 `NEBIUS_BUILDER_SERVICE_ACCOUNT_ID`, `NEBIUS_BUILDER_PROJECT_ID`, and

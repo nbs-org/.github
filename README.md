@@ -135,8 +135,8 @@ the controller.
 Excluded: `orchestrator*.yaml`, `scheduler.yaml`, `packer.yaml`,
 `nightly-packer-build.yaml`, their VM create/remove/populate actions, Python
 runner/pool/TTL managers, registration-token cloud-init, and the legacy
-Ansible/bastion deployment. Image recipes and their helper scripts remain,
-but there is no workflow-driven image build or runner smoke-VM creation.
+Ansible/bastion deployment. The [runner image workflow](.github/workflows/build-runner-image.yaml)
+builds the shared image from the retained Packer recipe.
 
 Scale-set workflow correlation uses the optional bounded `scaleset-trace`
 helper. Existing ya/workflow HTML trace reports are retained; see the

@@ -559,7 +559,6 @@ runs:
 
             cat $SUMMARY_LINKS | python3 -c 'import sys; print(" | ".join([v for _, v in sorted([l.strip().split(" ", 1) for l in sys.stdin], key=lambda a: (int(a[0]), a))]))' >> $GITHUB_STEP_SUMMARY
 
-            platform_name=$(uname | tr '[:upper:]' '[:lower:]')-$(arch)
             BUILD_ERROR_LOG_URL_FOR_ITERATION=""
             SUMMARY_BUILD_FAILED_COUNT="$ATTEMPT_BUILD_FAILED_COUNT"
             SUMMARY_FILE="$ARTIFACTS_DIR/summary/${COMPONENT_DIR}${i}/build_errors.html"
@@ -600,16 +599,10 @@ runs:
                 --summary-out-path "$ARTIFACTS_DIR/summary/${COMPONENT_DIR}${i}/" \
                 --summary-out-env-path "$SUMMARY_OUT_ENV_PATH" \
                 --summary-url-prefix "$S3_WEBSITE_PREFIX/summary/${COMPONENT_DIR}${i}/" \
-                --build-preset "${platform_name}-${BUILD_PRESET}" \
-                --report-only \
-                --component "${COMPONENT:-all}" \
-                --test-iteration "$((i - 1))" \
                 --test-exit-code "$FAIL_CHECKER_RC" \
-                --test-target "${TEST_TARGET//\"/}" \
                 --test-time $((TEST_END_TIME - TEST_START_TIME)) \
                 --build-error-log-url "$BUILD_ERROR_LOG_URL_FOR_ITERATION" \
                 --trace-report-url "$TRACE_REPORT_URL" \
-                --trace-otlp-url "$TRACE_OTLP_URL" \
                 "Tests" ya-test.html "${JUNIT_REPORT_XML}.${i}"
             echo "report_generated=yes" >> "$GITHUB_OUTPUT"
 

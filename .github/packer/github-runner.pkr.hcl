@@ -120,7 +120,7 @@ variable "GITHUB_REPOSITORY" {
 }
 
 locals {
-  image_family      = "ubuntu22.04-nbs-github-ci"
+  image_family      = "ubuntu22.04-nbs-org-github-ci"
   image_version     = "${formatdate("YYYYMMDDHHMM", timestamp())}-${timestamp()}"
   tmp_directory     = "/tmp/packer"
   github_owner      = var.GITHUB_REPOSITORY != "" ? split("/", var.GITHUB_REPOSITORY)[0] : "na"
@@ -151,11 +151,11 @@ source "nebius-image" "ubuntu2204-nbs-github-ci" {
     preset   = "16vcpu-64gb"
   }
   image {
-    name                        = "ubuntu22.04-nbs-github-ci-${local.image_version}"
+    name                        = "${local.image_family}-${local.image_version}"
     version                     = local.image_version
-    image_family                = "ubuntu22.04-nbs-github-ci"
+    image_family                = local.image_family
     cpu_architecture            = "amd64"
-    image_family_human_readable = "Ubuntu 22.04 NBS GitHub CI Image"
+    image_family_human_readable = "Ubuntu 22.04 nbs-org GitHub runner"
   }
   parent_id = var.PARENT_ID
 }

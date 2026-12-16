@@ -1,0 +1,165 @@
+name: Build runner image
+run-name: Runner image ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Identifier of the Flux image refresh
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: build-runner-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: light-x86_64-22.04
+    environment: runner-image-build
+    timeout-minutes: 100
+    env:
+      PARENT_ID: ${{ secrets.NEBIUS_BUILDER_PROJECT_ID }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: .github/packer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve GitHub runner release
+        id: runner-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          dependencies="$RUNNER_TEMP/runner-release-deps"
+          python3 -m pip install --target "$dependencies" PyGithub==2.9.1
+          PYTHONPATH="$GITHUB_WORKSPACE/.github:$dependencies" \
+            python3 -m scripts.github_runner_release --version latest
+
+      - name: Set up Packer
+        uses: hashicorp/setup-packer@ce93c3c08a6c2ff2275bf4b54ff0d9a75f6c9789
+        with:
+          version: 1.15.3
+
+      - name: Initialize Packer
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+        run: packer init github-runner.pkr.hcl
+
+      - name: Configure Nebius CLI
+        env:
+          SERVICE_ACCOUNT_ID: ${{ secrets.NEBIUS_BUILDER_SERVICE_ACCOUNT_ID }}
+        run: |
+          [[ "$PARENT_ID" =~ ^project-[a-z0-9]+$ ]]
+          [[ "$SERVICE_ACCOUNT_ID" =~ ^serviceaccount-[a-z0-9]+$ ]]
+          umask 077
+          credentials="$RUNNER_TEMP/nebius-builder"
+          mkdir -p "$credentials"
+          cat > "$credentials/config.yaml" <<CONFIG
+          default: builder
+          profiles:
+            builder:
+              auth-type: service account
+              parent-id: $PARENT_ID
+              service-account-id: $SERVICE_ACCOUNT_ID
+              federated-subject-credentials-file-path: $credentials/oidc.jwt
+          CONFIG
+
+      - name: Build image
+        id: build-image
+        env:
+          SUBNET_ID: ${{ secrets.NEBIUS_BUILDER_SUBNET_ID }}
+          BUILDER_SECURITY_GROUP_ID: ${{ secrets.NEBIUS_BUILDER_SECURITY_GROUP_ID }}
+          RUNNER_VERSION: ${{ steps.runner-release.outputs.RUNNER_VERSION }}
+          RUNNER_SHA256_X64: ${{ steps.runner-release.outputs.RUNNER_SHA256_X64 }}
+          OPERATOR_SSH_PUBLIC_KEY: ${{ secrets.OPERATOR_SSH_PUBLIC_KEY }}
+          GITHUB_TOKEN: ''
+          PASSWORD_HASH: ''
+        run: |
+          set -u
+          [[ "$SUBNET_ID" =~ ^vpcsubnet-[a-z0-9]+$ ]]
+          [[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RUNNER_SHA256_X64" =~ ^[[:xdigit:]]{64}$ ]]
+          key_pattern='^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0-9+/=]+$'
+          if [[ ! "$OPERATOR_SSH_PUBLIC_KEY" =~ $key_pattern ]]; then
+            echo "Set OPERATOR_SSH_PUBLIC_KEY to one OpenSSH public key without options or a comment." >&2
+            exit 1
+          fi
+          umask 077
+          credentials="$RUNNER_TEMP/nebius-builder"
+          printf '%s\n' "$OPERATOR_SSH_PUBLIC_KEY" > "$credentials/operator.pub"
+          ssh-keygen -lf "$credentials/operator.pub" >/dev/null
+          OPERATOR_SSH_KEY_B64=$(base64 -w 0 "$credentials/operator.pub")
+          printf '::add-mask::%s\n' "$OPERATOR_SSH_KEY_B64"
+          export OPERATOR_SSH_KEY_B64
+          unset OPERATOR_SSH_PUBLIC_KEY
+
+          printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.nebius.com" |
+            jq -er '.value | select(type == "string" and length > 0)' > "$credentials/oidc.jwt"
+          NEBIUS_IAM_TOKEN=$(nebius --config "$credentials/config.yaml" --profile builder --no-browser iam get-access-token)
+          test -n "$NEBIUS_IAM_TOKEN"
+          printf '::add-mask::%s\n' "$NEBIUS_IAM_TOKEN"
+          export NEBIUS_IAM_TOKEN
+
+          rm -f reports/manifest.json
+          echo 'started=true' >> "$GITHUB_OUTPUT"
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            timeout --signal=INT --kill-after=8m 75m packer build \
+              -var 'ENABLE_DEBUG_ACCESS=false' \
+              -var "RUNNER_VERSION=$RUNNER_VERSION" \
+              -var "RUNNER_SHA256_X64=$RUNNER_SHA256_X64" github-runner.pkr.hcl
+
+      - name: Remove temporary build resources
+        if: always() && steps.build-image.outputs.started == 'true'
+        timeout-minutes: 10
+        run: |
+          umask 077
+          credentials="$RUNNER_TEMP/nebius-builder"
+          printf 'Authorization: Bearer %s\n' "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" |
+            curl --fail --silent --show-error --header @- "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.nebius.com" |
+            jq -er '.value | select(type == "string" and length > 0)' > "$credentials/oidc.jwt"
+
+          build_label="$GITHUB_REPOSITORY_OWNER.${GITHUB_REPOSITORY#*/}.na.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          cli=(nebius --config "$credentials/config.yaml" --profile builder --no-browser)
+          for resource in instance disk; do
+            ids=$("${cli[@]}" compute "$resource" list --parent-id "$PARENT_ID" --all --format json |
+              jq -r --arg build "$build_label" '.items[]? | select(.metadata.labels.packer_build == $build) | .metadata.id')
+            while IFS= read -r id; do
+              [[ -n "$id" ]] || continue
+              echo "Removing Packer $resource $id"
+              "${cli[@]}" compute "$resource" delete --id "$id" >/dev/null
+            done <<< "$ids"
+          done
+
+      - name: Verify the built image
+        run: |
+          image_id=$(jq -er '.builds[-1].artifact_id | select(test("^computeimage-[a-z0-9]+$"))' reports/manifest.json)
+          project_fingerprint=$(printf '%s' "$PARENT_ID" | sha256sum | cut -d ' ' -f 1)
+          nebius --config "$RUNNER_TEMP/nebius-builder/config.yaml" --profile builder --no-browser \
+            compute image get --id "$image_id" --format json |
+            jq -e --arg id "$image_id" --arg project "$PARENT_ID" --arg fingerprint "$project_fingerprint" \
+              'select(.metadata.id == $id and .metadata.parent_id == $project and .status.state == "READY") |
+              {image_id: .metadata.id, image_family: .spec.image_family,
+               project_fingerprint: $fingerprint}' > "$RUNNER_TEMP/runner-image.json"
+          printf 'Built %s.\n' "$image_id" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish image metadata
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runner-image
+          path: ${{ runner.temp }}/runner-image.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Remove temporary credentials
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/nebius-builder"
