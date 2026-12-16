@@ -31,6 +31,26 @@ profiles:
         protected_images(config, "project-other", "promoted", "previous")
 
 
+def test_pruning_uses_the_heavy_project_and_pin(tmp_path):
+    config = tmp_path / "config.yaml"
+    config.write_text("""\
+profile_defaults:
+  parent_id: project-light
+  image_id: light-image
+profiles:
+  heavy:
+    parent_id: project-heavy
+    image_id: heavy-image
+""")
+    assert protected_images(config, "project-heavy", "heavy-image", "old-heavy", "heavy") == {
+        "heavy-image",
+        "old-heavy",
+        "light-image",
+    }
+    with pytest.raises(ValueError, match="pin changed"):
+        protected_images(config, "project-heavy", "light-image", "old-heavy", "heavy")
+
+
 def make_image(
     image_id,
     *,

@@ -1,5 +1,7 @@
 """Prune runner images after a cluster-config promotion."""
 
+from __future__ import annotations
+
 import argparse
 import asyncio
 from pathlib import Path
@@ -17,16 +19,23 @@ IMAGE_FAMILY = "ubuntu22.04-nbs-org-github-ci"
 
 
 def protected_images(
-    config_file: Path, project_id: str, image_id: str, previous_id: str
+    config_file: Path,
+    project_id: str,
+    image_id: str,
+    previous_id: str,
+    profile_name: str | None = None,
 ) -> set[str]:
     config = yaml.safe_load(config_file.read_text())
     defaults = config["profile_defaults"]
-    if defaults["parent_id"] != project_id or defaults["image_id"] != image_id:
+    selected = defaults.copy()
+    if profile_name is not None:
+        selected.update(config["profiles"][profile_name])
+    if selected["parent_id"] != project_id or selected["image_id"] != image_id:
         raise ValueError(
             "The shared runner project or image pin changed before cleanup"
         )
 
-    protected = {image_id, previous_id}
+    protected = {image_id, previous_id, defaults["image_id"]}
     for profile in config["profiles"].values():
         if profile.get("image_id"):
             protected.add(profile["image_id"])
@@ -77,11 +86,16 @@ def main():
     parser.add_argument("--project-id", required=True)
     parser.add_argument("--image-id", required=True)
     parser.add_argument("--previous-image-id", required=True)
+    parser.add_argument("--profile")
     args = parser.parse_args()
 
     try:
         protected = protected_images(
-            args.runner_config, args.project_id, args.image_id, args.previous_image_id
+            args.runner_config,
+            args.project_id,
+            args.image_id,
+            args.previous_image_id,
+            args.profile,
         )
     except ValueError as error:
         parser.error(str(error))

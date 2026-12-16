@@ -22,6 +22,10 @@ without a password. Network access to TCP/22 is managed separately.
 The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
 and disk.
 
+When Flux supplies `copy_project_id`, the build workflow copies the verified
+image to the heavy runner project through a temporary disk. The result includes
+both image IDs for promotion.
+
 For a manual build with the legacy debug login configuration:
 
 1. Install packer https://developer.hashicorp.com/packer/tutorials/docker-get-started/get-started-install-cli

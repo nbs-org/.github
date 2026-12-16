@@ -8,6 +8,9 @@ on:
         description: Identifier of the Flux image refresh
         required: true
         type: string
+      copy_project_id:
+        description: Heavy runner project for a copy of the built image
+        type: string
 
 permissions:
   contents: read
@@ -22,7 +25,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: light-x86_64-22.04
     environment: runner-image-build
-    timeout-minutes: 100
+    timeout-minutes: 120
     env:
       PARENT_ID: ${{ secrets.NEBIUS_BUILDER_PROJECT_ID }}
     defaults:
@@ -150,6 +153,8 @@ jobs:
           done
 
       - name: Verify the built image
+        env:
+          COPY_PROJECT_ID: ${{ inputs.copy_project_id }}
         run: |
           image_id=$(jq -er '.builds[-1].artifact_id | select(test("^computeimage-[a-z0-9]+$"))' reports/manifest.json)
           project_fingerprint=$(printf '%s' "$PARENT_ID" | sha256sum | cut -d ' ' -f 1)
@@ -160,6 +165,16 @@ jobs:
               {image_id: .metadata.id, image_family: .spec.image_family,
                project_fingerprint: $fingerprint}' > "$RUNNER_TEMP/runner-image.json"
           printf 'Built %s.\n' "$image_id" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$COPY_PROJECT_ID" ]]; then
+            heavy_image_id=$(bash scripts/copy-runner-image.sh "$PARENT_ID" "$image_id" "$COPY_PROJECT_ID" \
+              --config "$RUNNER_TEMP/nebius-builder/config.yaml" --profile builder)
+            heavy_fingerprint=$(printf '%s' "$COPY_PROJECT_ID" | sha256sum | cut -d ' ' -f 1)
+            jq --arg id "$heavy_image_id" --arg fingerprint "$heavy_fingerprint" \
+              '. + {heavy_image_id: $id, heavy_project_fingerprint: $fingerprint}' \
+              "$RUNNER_TEMP/runner-image.json" > "$RUNNER_TEMP/runner-images.json"
+            mv "$RUNNER_TEMP/runner-images.json" "$RUNNER_TEMP/runner-image.json"
+            printf 'Copied the same image to %s for heavy runners.\n' "$heavy_image_id" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publish image metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
