@@ -17,7 +17,7 @@ on:
       - '.github/workflows/pr.yaml'
   workflow_dispatch:
     inputs:
-      request_id: &required-string
+      request_id:
         type: string
         required: true
       source_repository:
@@ -42,24 +42,6 @@ on:
         type: string
         required: true
 
-  workflow_call:
-    inputs:
-      request_id: *required-string
-      source_repository: *required-string
-      pr_number: *required-string
-      head_sha: *required-string
-      base_sha: *required-string
-      workflow_sha: *required-string
-      plan: *required-string
-      policy_digest: *required-string
-      app_bot_id: *required-string
-      allowed_source_repository: *required-string
-    secrets:
-      NBS_CI_CACHE_READ_USERNAME:
-        required: false
-      NBS_CI_CACHE_READ_PASSWORD:
-        required: false
-
 permissions:
   contents: read
   actions: read
@@ -73,7 +55,7 @@ jobs:
     name: app-preflight
     if: >-
       ${{ github.repository == 'nbs-org/.github' && github.event_name == 'workflow_dispatch' &&
-          github.run_attempt == 1 && format('{0}', github.actor_id) == (inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID) }}
+          github.run_attempt == 1 && format('{0}', github.actor_id) == vars.NBS_CI_APP_BOT_ID }}
     runs-on: light-x86_64-22.04
     timeout-minutes: 5
     outputs:
@@ -89,8 +71,8 @@ jobs:
       - name: Validate the immutable execution plan
         id: plan
         env:
-          APP_BOT_ID: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
-          APP_SOURCE_REPOSITORY: ${{ inputs.allowed_source_repository || vars.NBS_CI_SOURCE_REPOSITORY || 'ydb-platform/nbs' }}
+          APP_BOT_ID: ${{ vars.NBS_CI_APP_BOT_ID }}
+          APP_SOURCE_REPOSITORY: ${{ vars.NBS_CI_SOURCE_REPOSITORY || 'ydb-platform/nbs' }}
           NEBIUS_SPLIT_RUNNERS: ${{ vars.NEBIUS_SPLIT_RUNNERS }}
           PYTHONPATH: .github
         run: python3 -m scripts.app_ci
@@ -105,7 +87,7 @@ jobs:
     uses: ./.github/workflows/build_and_test_ya.yaml
     with:
       app_managed: true
-      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+      app_bot_id: ${{ vars.NBS_CI_APP_BOT_ID }}
       source_repository: ${{ inputs.source_repository }}
       source_ref: ${{ inputs.head_sha }}
       rebase_base_sha: ${{ matrix.rebase_base_sha }}
@@ -146,7 +128,7 @@ jobs:
     uses: ./.github/workflows/pre-commit.yaml
     with:
       source_repository: ${{ inputs.source_repository }}
-      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+      app_bot_id: ${{ vars.NBS_CI_APP_BOT_ID }}
       head_sha: ${{ inputs.head_sha }}
       base_sha: ${{ inputs.base_sha }}
 

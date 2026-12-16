@@ -48,8 +48,6 @@ workloads, with two parallel workloads, and separately scoped
 normal build matrix when workflow validation also matches. Native Actions reruns
 are denied in execution jobs; request a new attempt through the App's `recheck`
 label. Existing manual/nightly workflows keep their own entry points and planner.
-The smoke workflow remains available while installations switch their pinned
-dispatch entry point to `pr.yaml`.
 
 ## Controller and runner setup
 
