@@ -133,13 +133,12 @@ def main():
         event["inputs"]["base_sha"],
         split_runners=os.environ.get("NEBIUS_SPLIT_RUNNERS") == "true",
     )
-    validation = build
-    if not plan["large_tests"]:
-        validation = {
+    if "build-test" not in plan["profiles"] and not plan["large_tests"]:
+        build = {
             "include": [dict(row, test_size="small") for row in build["include"]]
         }
 
-    outputs = {"matrix": build, "validation-matrix": validation}
+    outputs = {"matrix": build}
     outputs.update({profile: profile in plan["profiles"] for profile in sorted(PROFILES)})
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for name, value in outputs.items():

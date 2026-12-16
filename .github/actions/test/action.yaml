@@ -146,15 +146,6 @@ runs:
         echo -n "$BAZEL_REMOTE_PASSWORD" > "$BAZEL_REMOTE_PASSWORD_FILE"
         echo "BAZEL_REMOTE_PASSWORD_FILE=$BAZEL_REMOTE_PASSWORD_FILE" >> "$GITHUB_ENV"
         chmod 600 "$BAZEL_REMOTE_PASSWORD_FILE"
-    - name: Setup Github token file
-      shell: bash --noprofile --norc -eo pipefail {0}
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
-      run: |
-        export GITHUB_TOKEN_FILE=$(mktemp -p /home/github github.XXXX)
-        echo -n "$GITHUB_TOKEN" > "$GITHUB_TOKEN_FILE"
-        echo "GITHUB_TOKEN_FILE=$GITHUB_TOKEN_FILE" >> "$GITHUB_ENV"
-        chmod 600 "$GITHUB_TOKEN_FILE"
     - name: Install trace dependencies
       continue-on-error: true
       shell: bash
@@ -603,10 +594,6 @@ runs:
                 TRACE_INPUTS_URL="$S3_REPORTS_WEBSITE_PREFIX/${COMPONENT_DIR}${i}/trace-inputs.tar.gz"
             fi
             export SUMMARY_OUT_ENV_PATH=$(mktemp -p /home/github)
-            set +x
-            GITHUB_TOKEN="$(cat "$GITHUB_TOKEN_FILE")"
-            export GITHUB_TOKEN
-            set -x
             BUILD_FAILED_COUNT="$SUMMARY_BUILD_FAILED_COUNT" \
                 PYTHONPATH="$PYTHONPATH:$GITHUB_WORKSPACE/.github" \
                 python3 -m scripts.tests.generate_summary \
@@ -614,7 +601,7 @@ runs:
                 --summary-out-env-path "$SUMMARY_OUT_ENV_PATH" \
                 --summary-url-prefix "$S3_WEBSITE_PREFIX/summary/${COMPONENT_DIR}${i}/" \
                 --build-preset "${platform_name}-${BUILD_PRESET}" \
-                --workload-status in_progress \
+                --report-only \
                 --component "${COMPONENT:-all}" \
                 --test-iteration "$((i - 1))" \
                 --test-exit-code "$FAIL_CHECKER_RC" \
@@ -624,7 +611,6 @@ runs:
                 --trace-report-url "$TRACE_REPORT_URL" \
                 --trace-otlp-url "$TRACE_OTLP_URL" \
                 "Tests" ya-test.html "${JUNIT_REPORT_XML}.${i}"
-            unset GITHUB_TOKEN
             echo "report_generated=yes" >> "$GITHUB_OUTPUT"
 
             if [ "$JUNIT_AVAILABLE" -eq 0 ] && [ -n "$BUILD_ERROR_LOG_URL_FOR_ITERATION" ]; then
@@ -889,5 +875,5 @@ runs:
       run: |
         echo "::group::clean-up"
         rm -rf $TMP_DIR $SUMMARY_LINKS $BAZEL_REMOTE_PASSWORD_FILE \
-               $SUMMARY_OUT_ENV_PATH $SUMMARY_LINKS $GITHUB_TOKEN_FILE
+               $SUMMARY_OUT_ENV_PATH $SUMMARY_LINKS
         echo "::endgroup::"

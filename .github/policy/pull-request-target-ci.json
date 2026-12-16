@@ -4,7 +4,6 @@
   "conditions": {
     "workflow_path": {
       "include": [
-        ".github/workflows/pr.yaml",
         ".github/workflows/pre-commit.yaml"
       ],
       "exclude": []

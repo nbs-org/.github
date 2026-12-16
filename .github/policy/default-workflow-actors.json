@@ -9,7 +9,6 @@
       "exclude": [
         ".github/workflows/approvals.yaml",
         ".github/workflows/check-pr-source.yaml",
-        ".github/workflows/pr.yaml",
         ".github/workflows/pre-commit.yaml"
       ]
     }

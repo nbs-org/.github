@@ -2,25 +2,35 @@ name: pre-commit
 
 on:
   pull_request_target:
-    branches:
-      - 'main'
-    paths-ignore:
-      - 'ydb/docs/**'
-      - '.github/**'
-      - '!.github/config/**'
-      - '!.github/workflows/pre-commit.yaml'
-      - 'example/**'
-      - 'doc/**'
-      - '**.md'
-    types:
-      - 'opened'
-      - 'synchronize'
-      - 'reopened'
-      - 'labeled'
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    paths:
+      - '**'
+      - '!ydb/docs/**'
+      - '!.github/**'
+      - '!example/**'
+      - '!doc/**'
+      - '!**.md'
+      - '.github/config/**'
+      - '.github/workflows/pre-commit.yaml'
+  workflow_call:
+    inputs:
+      source_repository:
+        type: string
+        required: true
+      app_bot_id:
+        type: string
+        required: true
+      head_sha:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
 
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{
+    ${{ github.workflow }}-pre-commit-${{ github.event.pull_request.number || github.run_id }}-${{
       (
         github.event.action != 'labeled' ||
         contains(
@@ -43,6 +53,7 @@ jobs:
   check-running-allowed:
     if: >-
       ${{
+        github.event_name == 'pull_request_target' &&
         github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name &&
         (
           github.event.action != 'labeled' ||
@@ -62,7 +73,7 @@ jobs:
       result: ${{ steps.check-ownership-membership.outputs.result }}
     steps:
     - name: checkout workflow scripts
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
         submodules: false
         sparse-checkout: '.github'
@@ -80,20 +91,26 @@ jobs:
   pre-commit:
     needs:
       - check-running-allowed
-    if: needs.check-running-allowed.outputs.result == 'true'
+    if: >-
+      ${{ !cancelled() &&
+          ((github.event_name == 'pull_request_target' && needs.check-running-allowed.outputs.result == 'true') ||
+           (github.event_name == 'workflow_dispatch' && github.run_attempt == 1 &&
+            format('{0}', github.actor_id) == inputs.app_bot_id)) }}
     runs-on: light-x86_64-22.04
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: ${{ github.event.pull_request.head.sha }}
+        repository: ${{ inputs.source_repository || github.repository }}
+        ref: ${{ inputs.head_sha || github.event.pull_request.head.sha }}
         fetch-depth: 0
+        persist-credentials: false
         clean: true
     - name: load pre-commit config from base
       shell: bash
       env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
       run: git show "${BASE_SHA}:.pre-commit-config.yaml" > "$RUNNER_TEMP/pre-commit-config.yaml"
-    - uses: actions/setup-python@v7.1.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.10"
     - name: install pre-commit
@@ -105,5 +122,5 @@ jobs:
     - name: run pre-commit
       shell: bash
       env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
       run: pre-commit run --config "$RUNNER_TEMP/pre-commit-config.yaml" --show-diff-on-failure --color=always --from "$BASE_SHA" --to HEAD

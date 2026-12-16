@@ -14,39 +14,42 @@ branch, tag, or commit. Empty inputs use `NBS_REPOSITORY` and `NBS_REF` reposito
 variables, falling back to `ydb-platform/nbs` and `main`.
 
 The [planner](.github/workflows/build_and_test_proxy.yaml) resolves the source
-and workflow code to separate commit SHAs before splitting work. Every build
-and node-failure retry checks out the same source SHA, then installs this
+and workflow code to separate commit SHAs before splitting work. Each build
+checks out the resolved source SHA, then installs this
 repository's actions. The NBS revision's `.github/config` is retained, including
 its muted-test list; an absent source config does not fall back to this copy's
-mute list. Build and test run together in one job. A retry gets a fresh VM.
+mute list. Build and test run together in one job, including retries of the test command.
 
-Nightly workflows use the configured NBS repository/ref. PR workflows test
-changes to this CI repository against that configured source; their PR SHAs
-are never used as NBS source SHAs. PR comments, run links, and S3 report paths
-refer to this CI repository. The resource-mirror workflow also checks out NBS
-separately and produces a patch for that source checkout.
+Nightly workflows use the configured NBS repository/ref.
+[Check github workflow](.github/workflows/pr-github-actions.yaml) tests changes
+to this CI repository against the configured NBS source and produces Actions
+results and S3 reports. The resource-mirror workflow checks out NBS separately
+and produces a patch for that source checkout.
 
 These workflows do not subscribe to events in another repository. To test an
 NBS change, dispatch `build_and_test.yaml` with its repository and commit SHA.
 Nested `workflow_call` files are internal to this repository; calling them
 directly from NBS would require an explicit CI-repository checkout contract.
 
-The new [NBS App CI entry point](.github/workflows/nbs-pr-ci.yaml) is dispatched by
+The [NBS App CI entry point](.github/workflows/pr.yaml) is dispatched by
 the separate `nbs-org/github-integration` App for source NBS PRs. It validates the
 numeric App actor, exact workflow release and source commits, a bounded typed plan,
 and first-run-only execution. Configure `NBS_CI_APP_BOT_ID` and protect the workflow
-release tag before enabling it. The App owns source checks, comments and approval;
+release tag before enabling it. Set `NBS_CI_SOURCE_REPOSITORY` for installations
+that dispatch from a source other than `ydb-platform/nbs`. The App owns source
+checks, plaque comments and approval;
 these workflows receive neither its private key nor its source write token.
 
-App profiles run component/sanitizer/large-test/ARM builds, base-config pre-commit,
-and workflow/shell/Python/JavaScript validation. The App path uses at most six
-unsplit build workloads, with two parallel workloads, and separately scoped
+`pr.yaml` runs component/sanitizer/large-test/ARM builds and workflow, shell,
+Python, and JavaScript validation. It calls `pre-commit.yaml` and the shared
+ya build/test workflow directly. The App path uses at most six unsplit build
+workloads, with two parallel workloads, and separately scoped
 `NBS_CI_CACHE_READ_USERNAME`/`NBS_CI_CACHE_READ_PASSWORD` secrets. It shares the
 normal build matrix when workflow validation also matches. Native Actions reruns
 are denied in execution jobs; request a new attempt through the App's `recheck`
 label. Existing manual/nightly workflows keep their own entry points and planner.
-The App changes have only local verification; installation, runner scopes and
-required-check cutover remain deployment work.
+The smoke workflow remains available while installations switch their pinned
+dispatch entry point to `pr.yaml`.
 
 ## Controller and runner setup
 
@@ -56,7 +59,7 @@ and both exact scale-set names:
 | Scale set | Jobs |
 | --- | --- |
 | `light-x86_64-22.04` | Planning, CI checks, approvals, PR/nightly polling, resource mirroring |
-| `heavy-x86_64-22.04` | NBS build/test, fresh-VM test retries, heavy-report rendering/indexing |
+| `heavy-x86_64-22.04` | NBS build/test, heavy-report rendering/indexing |
 
 Each `runs-on` selects one scale-set name. The controller owns JIT registration,
 VMs, disks, per-VM S3 keys, TTL/draining, and cleanup. Workflows receive no
@@ -93,7 +96,7 @@ retirement and cleanup in an isolated deployment before enabling the schedules.
 | `REMOTE_CACHE_USERNAME`, `REMOTE_CACHE_PASSWORD` secrets | Workload cache credentials |
 | `SYNC_TO_S3` | Existing test action's upload control |
 | `NEBIUS_SPLIT_RUNNERS` and sanitizer variants | Existing component workload splitting controls |
-| `SCALESET_RETRY_ON_NODE_FAILURE=yes` | Enable one fresh-runner retry for missing test results after a failed job |
+| `NBS_CI_APP_BOT_ID`, `NBS_CI_SOURCE_REPOSITORY` | App bot ID and allowed source for the App PR workflow |
 | `GH_PERSONAL_ACCESS_TOKEN` secret | Existing org-membership, approval and optional nightly dispatch/collection APIs; not runner registration |
 | `LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS` | JSON array of labels allowed to trigger checks, such as `ok-to-test` and `recheck` |
 | `APPROVAL_ORG`, `APPROVAL_LEFT_TEAM`, `APPROVAL_RIGHT_TEAM` | Approval-team lookup; defaults to this repository's owner and the copied `nbs_nebius`/`nbs_yandex` slugs |

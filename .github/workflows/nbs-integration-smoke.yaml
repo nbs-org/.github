@@ -1,6 +1,7 @@
 name: NBS PR CI
 run-name: "nbs-ci:${{ inputs.source_repository }}#${{ inputs.pr_number }}:${{ inputs.request_id }}"
 
+# Retain this workflow ID until the App switches to pr.yaml.
 on:
   workflow_dispatch:
     inputs:
@@ -36,7 +37,7 @@ permissions:
 jobs:
   ci:
     if: ${{ github.repository == 'nbs-org/.github' && github.run_attempt == 1 && format('{0}', github.actor_id) == '366981846' }}
-    uses: ./.github/workflows/nbs-pr-ci.yaml
+    uses: ./.github/workflows/pr.yaml
     with:
       request_id: ${{ inputs.request_id }}
       source_repository: ${{ inputs.source_repository }}

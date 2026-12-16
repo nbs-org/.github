@@ -120,39 +120,12 @@ jobs:
           NEBIUS_SPLIT_RUNNERS_MSAN: ${{ inputs.allow_split_workload && vars.NEBIUS_SPLIT_RUNNERS_MSAN == 'true' && 'true' || 'false' }}
           NEBIUS_SPLIT_RUNNERS_UBSAN: ${{ inputs.allow_split_workload && vars.NEBIUS_SPLIT_RUNNERS_UBSAN == 'true' && 'true' || 'false' }}
 
-  prepare-pr-comment:
-    name: Prepare PR comment
-    runs-on: light-x86_64-22.04
-    needs: plan
-    if: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
-    steps:
-      - name: checkout workflow actions
-        uses: actions/checkout@v7
-        with:
-          submodules: false
-          sparse-checkout: '.github'
-          clean: true
-          ref: ${{ needs.plan.outputs.actions_sha }}
-      - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
-        if: ${{ always() }}
-        run: git config core.sparseCheckout false
-        continue-on-error: true
-      - name: initialize workload comment
-        uses: ./.github/actions/workload_comment
-        with:
-          command: init
-          matrix_include: ${{ needs.plan.outputs.matrix_include }}
-          build_preset: ${{ inputs.build_preset }}
-          target_platform: ${{ inputs.target_platform }}
-          workload_status: in_progress
-
   scaleset:
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.prepare-pr-comment.result == 'success' || needs.prepare-pr-comment.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     uses: ./.github/workflows/build_and_test_ya.yaml
     name: Scale-set build and test
     needs:
       - plan
-      - prepare-pr-comment
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix_include) }}

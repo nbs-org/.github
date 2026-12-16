@@ -1503,6 +1503,7 @@ def generate_and_publish_summary(
     trace_otlp_url: str = "",
     workload_status: str = "completed",
     update_workload_status_only: bool = False,
+    report_only: bool = False,
 ) -> None:
     summary: TestSummary | None = None
     if paths:
@@ -1527,7 +1528,7 @@ def generate_and_publish_summary(
             exit_code=test_exit_code,
         )
 
-    if os.environ.get("GITHUB_EVENT_NAME") not in (
+    if report_only or os.environ.get("GITHUB_EVENT_NAME") not in (
         "pull_request",
         "pull_request_target",
     ):
@@ -1597,6 +1598,11 @@ def main() -> None:
     parser.add_argument("--build-error-log-url", default="", required=False)
     parser.add_argument("--trace-report-url", default="", required=False)
     parser.add_argument("--trace-otlp-url", default="")
+    parser.add_argument(
+        "--report-only",
+        action="store_true",
+        help="Write the test reports without publishing a PR comment",
+    )
     parser.add_argument(
         "--workload-status",
         choices=("in_progress", "completed"),

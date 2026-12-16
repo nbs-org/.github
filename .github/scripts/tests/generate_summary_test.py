@@ -53,6 +53,30 @@ def test_publication_failure_keeps_local_reports(
         assert gs.update_pr_comment.call_args.kwargs["test_exit_code"] == 124
 
 
+def test_report_only_writes_reports_on_pr_without_contacting_github(
+    tmp_path, monkeypatch, mk_testcase, write_junit_xml
+):
+    xml_path = tmp_path / "junit.xml"
+    write_junit_xml(xml_path, mk_testcase(failure="Test failed"))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
+    github_client = Mock()
+    monkeypatch.setattr(gs, "github_client_from_env", github_client)
+
+    gs.generate_and_publish_summary(
+        [("Tests", "ya-test.html", str(xml_path))],
+        summary_out_path=str(tmp_path),
+        summary_out_env_path=str(tmp_path / "summary.md"),
+        summary_url_prefix="https://reports/",
+        report_only=True,
+    )
+
+    github_client.assert_not_called()
+    assert (tmp_path / "ya-test.html").is_file()
+    assert (tmp_path / "summary.md").is_file()
+    summary = json.loads((tmp_path / "summary.json").read_text())
+    assert summary["reports"][0]["counts"]["FAIL"] == 1
+
+
 def test_local_report_failure_is_not_suppressed(tmp_path, mk_testcase, write_junit_xml):
     xml_path = tmp_path / "junit.xml"
     write_junit_xml(xml_path, mk_testcase())

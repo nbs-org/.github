@@ -1,224 +1,236 @@
-name: PR-check
+name: NBS PR CI
+run-name: "nbs-ci:${{ inputs.source_repository }}#${{ inputs.pr_number }}:${{ inputs.request_id }}"
 
 on:
+  # The App reads these filters for build eligibility. Only App dispatches run jobs.
   pull_request_target:
-    branches:
-      - 'main'
-    paths-ignore:
-      - 'ydb/docs/**'
-      - '.github/**'
-      - '!.github/config/**'
-      - '!.github/workflows/pr.yaml'
-      - 'example/**'
-      - 'doc/**'
-      - '**.md'
-    types:
-      - 'opened'
-      - 'synchronize'
-      - 'reopened'
-      - 'labeled'
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    paths:
+      - '**'
+      - '!ydb/docs/**'
+      - '!.github/**'
+      - '!example/**'
+      - '!doc/**'
+      - '!**.md'
+      - '.github/config/**'
+      - '.github/workflows/pr.yaml'
+  workflow_dispatch:
+    inputs:
+      request_id: &required-string
+        type: string
+        required: true
+      source_repository:
+        type: string
+        required: true
+      pr_number:
+        type: string
+        required: true
+      head_sha:
+        type: string
+        required: true
+      base_sha:
+        type: string
+        required: true
+      workflow_sha:
+        type: string
+        required: true
+      plan:
+        type: string
+        required: true
+      policy_digest:
+        type: string
+        required: true
 
-concurrency:
-  group: >-
-    ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{
-      (
-        github.event.action != 'labeled' ||
-        contains(
-          fromJSON(vars.LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS || '[]'),
-          github.event.label.name
-        )
-      ) && 'tests' || 'ignored'
-    }}
-  cancel-in-progress: true
+  workflow_call:
+    inputs:
+      request_id: *required-string
+      source_repository: *required-string
+      pr_number: *required-string
+      head_sha: *required-string
+      base_sha: *required-string
+      workflow_sha: *required-string
+      plan: *required-string
+      policy_digest: *required-string
+      app_bot_id: *required-string
+      allowed_source_repository: *required-string
+    secrets:
+      NBS_CI_CACHE_READ_USERNAME:
+        required: false
+      NBS_CI_CACHE_READ_PASSWORD:
+        required: false
 
 permissions:
-  actions: read
   contents: read
-  pull-requests: write
+  actions: read
 
-env:
-  GIT_CONFIG_COUNT: "1"
-  GIT_CONFIG_KEY_0: http.version
-  GIT_CONFIG_VALUE_0: HTTP/1.1
+concurrency:
+  group: nbs-pr-${{ inputs.request_id || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  resolve-actions-checkout-ref:
-    if: github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name
-    runs-on: light-x86_64-22.04
-    outputs:
-      actions_checkout_ref: ${{ steps.resolve-ref.outputs.actions_checkout_ref }}
-    steps:
-      - name: checkout actions from main
-        uses: actions/checkout@v7
-        with:
-          submodules: false
-          sparse-checkout: '.github'
-          clean: true
-          ref: main
-      - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
-        if: ${{ always() }}
-        run: git config core.sparseCheckout false
-        continue-on-error: true
-      - name: resolve actions checkout ref
-        id: resolve-ref
-        shell: bash
-        run: echo "actions_checkout_ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-  check-running-allowed:
-    needs:
-      - resolve-actions-checkout-ref
+  preflight:
+    name: app-preflight
     if: >-
-      ${{
-        github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name &&
-        (
-          github.event.action != 'labeled' ||
-          contains(
-            fromJSON(vars.LABELS_ALLOWED_TO_TRIGGER_PR_CHECKS || '[]'),
-            github.event.label.name
-          )
-        ) &&
-        (
-          (github.event.action == 'labeled' && github.event.label.name == 'recheck') ||
-          github.event.pull_request.stack == null ||
-          github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref
-        )
-      }}
+      ${{ github.repository == 'nbs-org/.github' && github.event_name == 'workflow_dispatch' &&
+          github.run_attempt == 1 && format('{0}', github.actor_id) == (inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID) }}
     runs-on: light-x86_64-22.04
+    timeout-minutes: 5
     outputs:
-      result: ${{ steps.check-ownership-membership.outputs.result }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      build-test: ${{ steps.plan.outputs.build-test }}
+      pre-commit: ${{ steps.plan.outputs.pre-commit }}
+      workflow-validation: ${{ steps.plan.outputs.workflow-validation }}
     steps:
-      - name: checkout workflow scripts
-        uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          submodules: false
-          sparse-checkout: '.github'
-          clean: true
-          ref: ${{ needs.resolve-actions-checkout-ref.outputs.actions_checkout_ref }}
-      - name: Check if running tests is allowed
-        id: check-ownership-membership
-        uses: actions/github-script@v9
-        with:
-          github-token: ${{ secrets.GH_PERSONAL_ACCESS_TOKEN }}
-          script: |
-            const checkOwnershipMembership = require('./.github/scripts/check-ownership-membership.js');
-            return await checkOwnershipMembership({ github, context, core });
-      - name: comment-if-waiting-on-ok
-        if: steps.check-ownership-membership.outputs.result == 'false' &&
-            github.event.action == 'opened'
-        uses: actions/github-script@v9
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: 'Hi! Thank you for contributing!\nThe tests on this PR will run after a maintainer adds an `ok-to-test` label to this PR manually. Thank you for your patience!'
-            });
-      - name: cleanup-labels
-        uses: actions/github-script@v9
-        with:
-          script: |
-            let labelsToRemove = ['ok-to-test', 'recheck'];
-            const prNumber = context.payload.pull_request.number;
-            const prLabels = new Set(context.payload.pull_request.labels.map(l => l.name));
-            for await (const label of labelsToRemove.filter(l => prLabels.has(l))) {
-              core.info(`remove label=${label} for pr=${prNumber}`);
-              try {
-                const result = await github.rest.issues.removeLabel({
-                  ...context.repo,
-                  issue_number: prNumber,
-                  name: label
-                });
-              } catch(error) {
-                // ignore the 404 error that arises
-                // when the label did not exist for the
-                // organization member
-                if (error.status && error.status != 404) {
-                  throw error;
-                }
-              }
-            }
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Validate the immutable execution plan
+        id: plan
+        env:
+          APP_BOT_ID: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+          APP_SOURCE_REPOSITORY: ${{ inputs.allowed_source_repository || vars.NBS_CI_SOURCE_REPOSITORY || 'ydb-platform/nbs' }}
+          NEBIUS_SPLIT_RUNNERS: ${{ vars.NEBIUS_SPLIT_RUNNERS }}
+          PYTHONPATH: .github
+        run: python3 -m scripts.app_ci
 
-  create-build-and-test-target-var:
-    needs:
-      - resolve-actions-checkout-ref
-      - check-running-allowed
-    if: needs.check-running-allowed.outputs.result == 'true'
-    runs-on: light-x86_64-22.04
-    outputs:
-      matrix_include: ${{ steps.set-build-and-test-targets.outputs.matrix_include }}
-    steps:
-      - name: checkout workflow actions
-        uses: actions/checkout@v7
-        with:
-          submodules: false
-          sparse-checkout: '.github'
-          clean: true
-          ref: ${{ needs.resolve-actions-checkout-ref.outputs.actions_checkout_ref }}
-      - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
-        if: ${{ always() }}
-        run: git config core.sparseCheckout false
-        continue-on-error: true
-      - name: Calculate pr build and test targets matrix
-        id: set-build-and-test-targets
-        uses: ./.github/actions/nebius_calculate_pr_matrix
-        with:
-          scheduling_type: scaleset
-
-  build_and_test:
-    needs: [resolve-actions-checkout-ref, check-running-allowed, create-build-and-test-target-var]
-    if: needs.check-running-allowed.outputs.result == 'true'
+  build:
+    needs: preflight
+    if: ${{ github.run_attempt == 1 && (needs.preflight.outputs.build-test == 'true' || needs.preflight.outputs.workflow-validation == 'true') }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.create-build-and-test-target-var.outputs.matrix_include) }}
-    name: Build and test (${{ matrix.mode }}${{ matrix.vm_name_suffix }})
-    uses: ./.github/workflows/build_and_test_proxy.yaml
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    uses: ./.github/workflows/build_and_test_ya.yaml
     with:
-      actions_checkout_ref: ${{ needs.resolve-actions-checkout-ref.outputs.actions_checkout_ref }}
-      allow_split_workload: ${{ !contains(toJSON(matrix), '"allow_split_workload"') || matrix.allow_split_workload }}
+      app_managed: true
+      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+      source_repository: ${{ inputs.source_repository }}
+      source_ref: ${{ inputs.head_sha }}
+      rebase_base_sha: ${{ matrix.rebase_base_sha }}
+      actions_checkout_ref: ${{ github.workflow_sha }}
+      component: ${{ matrix.component }}
       build_target: ${{ matrix.build_target }}
       test_target: ${{ matrix.test_target }}
       build_preset: ${{ matrix.build_preset }}
-      run_build: ${{ !contains(toJSON(matrix), '"run_build"') || matrix.run_build }}
-      run_tests: ${{ !contains(toJSON(matrix), '"run_tests"') || matrix.run_tests }}
-      target_platform: ${{ matrix.target_platform }}
-      test_size: ${{ matrix.test_size }}
       test_type: ${{ matrix.test_type }}
+      test_size: ${{ matrix.test_size }}
       number_of_retries: ${{ matrix.number_of_retries }}
+      run_tests: ${{ matrix.run_tests }}
+      target_platform: ${{ matrix.target_platform }}
+      test_timeout_minutes: '390'
       cache_update_build: false
       cache_update_tests: false
-      sleep_after_tests: ${{ contains(github.event.pull_request.labels.*.name, 'sleep') && '7200' || '1' }}
-    secrets: inherit
+    secrets:
+      REMOTE_CACHE_USERNAME: ${{ secrets.NBS_CI_CACHE_READ_USERNAME }}
+      REMOTE_CACHE_PASSWORD: ${{ secrets.NBS_CI_CACHE_READ_PASSWORD }}
 
-  finalize-build-and-test-comments:
-    needs: [resolve-actions-checkout-ref, check-running-allowed, create-build-and-test-target-var, build_and_test]
-    if: ${{ always() && needs.check-running-allowed.outputs.result == 'true' && needs.create-build-and-test-target-var.outputs.matrix_include != '' }}
+  build-result:
+    name: Build and test result
+    needs: [preflight, build]
+    if: ${{ always() && github.run_attempt == 1 && needs.preflight.outputs.build-test == 'true' }}
     runs-on: light-x86_64-22.04
+    timeout-minutes: 5
     steps:
-      - name: checkout workflow actions
-        uses: actions/checkout@v7
-        with:
-          submodules: false
-          sparse-checkout: '.github'
-          clean: true
-          ref: ${{ needs.resolve-actions-checkout-ref.outputs.actions_checkout_ref }}
-      - name: disable sparse checkout (workaround for actions/checkout/issues/2249)
-        if: ${{ always() }}
-        run: git config core.sparseCheckout false
-        continue-on-error: true
-      - name: set up dependencies
-        run: pip install -r .github/scripts/requirements.txt
-        continue-on-error: true
-      - name: finalize workload comments
+      - name: Report the build and test matrix result
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          MATRIX_INCLUDE: ${{ needs.create-build-and-test-target-var.outputs.matrix_include }}
+          WORKLOAD_RESULT: ${{ needs.build.result }}
         run: |
-          set -euo pipefail
-          export PYTHONPATH="${PYTHONPATH:-}:$GITHUB_WORKSPACE/.github"
-          platform_name=$(uname | tr '[:upper:]' '[:lower:]')-$(arch)
-          python3 -m scripts.tests.finalize_workload_comments \
-              --matrix-include "$MATRIX_INCLUDE" \
-              --platform-name "$platform_name" \
-              --workload-status completed
-        continue-on-error: true
+          printf 'Build and test matrix: %s\n' "$WORKLOAD_RESULT"
+          test "$WORKLOAD_RESULT" = success
+
+  pre-commit:
+    needs: preflight
+    if: ${{ github.run_attempt == 1 && needs.preflight.outputs.pre-commit == 'true' }}
+    uses: ./.github/workflows/pre-commit.yaml
+    with:
+      source_repository: ${{ inputs.source_repository }}
+      app_bot_id: ${{ inputs.app_bot_id || vars.NBS_CI_APP_BOT_ID }}
+      head_sha: ${{ inputs.head_sha }}
+      base_sha: ${{ inputs.base_sha }}
+
+  validation:
+    needs: preflight
+    name: validation-static-checks
+    if: ${{ github.run_attempt == 1 && needs.preflight.outputs.workflow-validation == 'true' }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 60
+    steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: trusted
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: ${{ inputs.source_repository }}
+          ref: ${{ inputs.head_sha }}
+          persist-credentials: false
+          path: source
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.10'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+      - name: Install trusted validation dependencies
+        run: |
+          python -m pip install -r trusted/.github/scripts/requirements.txt -r trusted/.github/packer/scripts/requirements_dev.txt
+          bash trusted/.github/packer/scripts/install-github-release-tools.sh action-validator actionlint shellcheck shfmt
+      - name: Validate source workflows and scripts
+        working-directory: source
+        env:
+          PYTHONPATH: .github
+        run: |
+          actionlint -config-file .github/actionlint.yml -shellcheck= -pyflakes=
+          find .github/workflows .github/actions -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 | xargs -0 -r -n 1 action-validator
+          python .github/scripts/shell_extractor.py
+          find .temporary -type f -name '*.sh' -print0 | xargs -0 -r shellcheck
+          find .temporary -type f -name '*.sh' -print0 | xargs -0 -r shfmt -d
+          flake8 --max-line-length 128 --ignore Q000,D100,D101,D102,D103,D104,D105,D106,D107,D401,D205,D400,E203,E704,W503 .github/
+          black --check .github/
+          pytest --tb=short --disable-warnings --maxfail=1 .github/scripts/
+          node .github/scripts/tracing/trace_report_js_test.js
+
+  validation-result:
+    name: workflow-validation
+    needs: [preflight, validation, build]
+    if: ${{ always() && github.run_attempt == 1 && needs.preflight.outputs.workflow-validation == 'true' }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          VALIDATION_RESULT: ${{ needs.validation.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          test "$VALIDATION_RESULT" = success
+          test "$BUILD_RESULT" = success
+
+  result:
+    name: PR CI result
+    needs: [preflight, build-result, pre-commit, validation-result]
+    if: ${{ always() && github.run_attempt == 1 && needs.preflight.result != 'skipped' }}
+    runs-on: light-x86_64-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every selected profile to succeed
+        env:
+          PREFLIGHT: ${{ needs.preflight.result }}
+          BUILD_SELECTED: ${{ needs.preflight.outputs.build-test }}
+          BUILD_RESULT: ${{ needs.build-result.result }}
+          PRE_COMMIT_SELECTED: ${{ needs.preflight.outputs.pre-commit }}
+          PRE_COMMIT_RESULT: ${{ needs.pre-commit.result }}
+          VALIDATION_SELECTED: ${{ needs.preflight.outputs.workflow-validation }}
+          VALIDATION_RESULT: ${{ needs.validation-result.result }}
+        run: |
+          printf 'PR setup: %s\n' "$PREFLIGHT"
+          if [ "$BUILD_SELECTED" = true ]; then printf 'Build and test: %s\n' "$BUILD_RESULT"; fi
+          if [ "$PRE_COMMIT_SELECTED" = true ]; then printf 'Pre-commit: %s\n' "$PRE_COMMIT_RESULT"; fi
+          if [ "$VALIDATION_SELECTED" = true ]; then printf 'Workflow validation: %s\n' "$VALIDATION_RESULT"; fi
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$PREFLIGHT" = success
+          if [ "$BUILD_SELECTED" = true ]; then test "$BUILD_RESULT" = success; fi
+          if [ "$PRE_COMMIT_SELECTED" = true ]; then test "$PRE_COMMIT_RESULT" = success; fi
+          if [ "$VALIDATION_SELECTED" = true ]; then test "$VALIDATION_RESULT" = success; fi

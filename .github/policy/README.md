@@ -38,7 +38,7 @@ done
 | `default-workflow-actors.json` | Catch-all, including new/renamed workflows | CI allowlist |
 | `approvals.json` | Approval reviews and PR comments | `nbs_yandex`, `nbs_nebius`, SvartMetal, EvgeniyKozev |
 | `pr-github-actions.json` | Workflow-code PR checks and manual runs | `nbs_github_contributors` |
-| `pull-request-target-ci.json` | `pr.yaml` and `pre-commit.yaml` on `pull_request_target` | CI allowlist |
+| `pull-request-target-ci.json` | `pre-commit.yaml` on `pull_request_target` | CI allowlist |
 | `check-pr-source.json` | Fork notifier on `pull_request_target` | Unrestricted |
 
 The CI allowlist includes write/maintain/admin roles and the `nbs_yandex`, `nbs_nebius`, and

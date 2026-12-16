@@ -52,6 +52,39 @@ def test_app_plan_preserves_standard_sanitizer_and_arm_workloads():
 
 
 @pytest.mark.parametrize(
+    "profiles,large_tests,size",
+    [
+        (["workflow-validation"], False, "small"),
+        (["workflow-validation"], True, "small,medium,large"),
+        (["build-test", "workflow-validation"], False, "small,medium"),
+    ],
+)
+def test_dispatch_uses_one_build_matrix(tmp_path, monkeypatch, profiles, large_tests, size):
+    event, env = dispatch()
+    plan = json.loads(event["inputs"]["plan"])
+    plan.update(profiles=profiles, large_tests=large_tests, sanitizers=[], arm64=False)
+    event["inputs"]["plan"] = json.dumps(plan)
+    event_file = tmp_path / "event.json"
+    event_file.write_text(json.dumps(event))
+    output_file = tmp_path / "output"
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event_file))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output_file))
+    monkeypatch.setenv("NEBIUS_SPLIT_RUNNERS", "false")
+
+    APP.main()
+
+    outputs = {
+        name: json.loads(value)
+        for name, value in (line.split("=", 1) for line in output_file.read_text().splitlines())
+    }
+    assert {row["test_size"] for row in outputs["matrix"]["include"]} == {size}
+    assert outputs["workflow-validation"]
+    assert outputs["build-test"] == ("build-test" in profiles)
+
+
+@pytest.mark.parametrize(
     "field,value",
     [
         ("GITHUB_EVENT_NAME", "pull_request_target"),
