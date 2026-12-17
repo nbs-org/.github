@@ -1,6 +1,6 @@
 name: Nightly build (msan)
 run-name: |
-  ${{ github.event_name == 'workflow_dispatch'
+  ${{ inputs.comment != 'manual scheduler'
       && (
             inputs.comment != ''
             && format('Nightly build (msan) (manual) (comment: {0})', inputs.comment)
@@ -8,9 +8,8 @@ run-name: |
           )
       || 'Nightly build (msan) (schedule)'
     }}
+## schedule ## 0 1 * * * ##
 on:
-  schedule:
-    - cron: "0 1 * * *"
   workflow_dispatch:
     inputs:
       comment:

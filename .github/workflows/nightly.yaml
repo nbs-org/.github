@@ -1,6 +1,6 @@
 name: Nightly build
 run-name: |
-  ${{ github.event_name == 'schedule'
+  ${{ inputs.comment == 'manual scheduler'
       && 'Nightly build (schedule)'
       || (
             inputs.comment != ''
@@ -8,9 +8,8 @@ run-name: |
             || 'Nightly build (manual)'
           )
     }}
+## schedule ## 0 23 * * * ##
 on:
-  schedule:
-    - cron: "0 23 * * *"
   workflow_dispatch:
     inputs:
       build_target:
@@ -40,7 +39,7 @@ permissions:
 jobs:
   build_dispatch:
     name: Build/test x86_64 using YA (relwithdebinfo) (dispatch)
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ inputs.comment != 'manual scheduler' }}
     uses: ./.github/workflows/build-and-test.yaml
     secrets: inherit
     with:
@@ -56,7 +55,7 @@ jobs:
       number_of_retries: 1
   build_schedule:
     name: Build/test x86_64 using YA (relwithdebinfo) (schedule)
-    if: ${{ github.event_name == 'schedule' }}
+    if: ${{ inputs.comment == 'manual scheduler' }}
     uses: ./.github/workflows/build-and-test.yaml
     secrets: inherit
     with:
