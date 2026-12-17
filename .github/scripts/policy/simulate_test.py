@@ -433,11 +433,9 @@ def test_builtin_exemption_does_not_hide_denials_for_repository_bot_workflows() 
         ("pr-github-actions.yaml", "pull_request", 4, False),
         ("pre-commit.yaml", "pull_request_target", 1, True),
         ("pre-commit.yaml", "pull_request_target", 3, False),
-        ("check-pr-source.yaml", "pull_request_target", 3, True),
     ]
     + [
-        (workflow, event, 1, False)
-        for workflow in ("pre-commit.yaml", "check-pr-source.yaml")
+        ("pre-commit.yaml", event, 1, False)
         for event in (
             "pull_request",
             "pull_request_review",

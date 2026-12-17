@@ -72,7 +72,6 @@ def validation_errors(policy_dir: Path, repo_root: Path) -> tuple[str, ...]:
 def test_repository_policies_validate() -> None:
     policies = load_policies(default_policy_dir(), default_repo_root())
     assert {policy.path.name for policy in policies} == {
-        "check-pr-source.json",
         "default-workflow-actors.json",
         "pr-github-actions.json",
         "pull-request-target-ci.json",
