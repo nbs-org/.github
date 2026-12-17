@@ -8,7 +8,7 @@ run-name: |
           )
       || 'Nightly build (ubsan) (schedule)'
     }}
-## schedule ## 0 0 * * * ##
+## schedule ## 17 0 * * * ##
 on:
   workflow_dispatch:
     inputs:

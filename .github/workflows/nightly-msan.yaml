@@ -8,7 +8,7 @@ run-name: |
           )
       || 'Nightly build (msan) (schedule)'
     }}
-## schedule ## 0 1 * * * ##
+## schedule ## 17 0 * * * ##
 on:
   workflow_dispatch:
     inputs:

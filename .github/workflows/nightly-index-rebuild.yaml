@@ -1,6 +1,6 @@
 name: Nightly rebuild of all index files
 
-## schedule ## 0 0 * * * ##
+## schedule ## 17 5 * * * ##
 on:
   workflow_dispatch:
     inputs:
