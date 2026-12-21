@@ -22,6 +22,9 @@ without a password. Network access to TCP/22 is managed separately.
 The controller owns the JIT runner lifecycle. Packer owns its temporary build VM
 and disk.
 
+The image includes Soft-RoCE for RDMA tests. `soft-roce.service` creates
+`rxe0` on the default IPv4 network interface at boot and removes it at shutdown.
+
 When Flux supplies `copy_project_id`, the build workflow copies the verified
 image to the heavy runner project through a temporary disk. The result includes
 both image IDs for promotion.

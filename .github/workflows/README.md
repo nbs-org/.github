@@ -19,6 +19,13 @@ the original S3 directory. Bucket and endpoint settings come from
 `POOLED_HEAVY_AWS_BUCKET`, `POOLED_HEAVY_AWS_ENDPOINT`, and
 `POOLED_HEAVY_AWS_WEBSITE_SUFFIX`.
 
+## Test timeout logs
+
+Before a `ya make` attempt times out, CI snapshots text logs from active test
+processes. When attempt log uploads are enabled, look for `timeout-logs/`
+under the attempt's `test_logs` prefix. The test action reports deadline expiry
+as exit code 124 and `SIGKILL` before the deadline as 137.
+
 ## Static execution traces
 
 Each `ya make` test attempt writes these files beside `summary.json`:
